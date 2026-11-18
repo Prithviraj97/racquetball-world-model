@@ -6,5 +6,16 @@ build/
 dist/
 .venv/
 venv/
-data/
+/data/
 .DS_Store
+sim_out/
+demo_out/
+rwm_update_*/
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+*.zip
+*.docx

@@ -2,7 +2,13 @@
 
 ## Coordinate convention
 
-World frame, origin at the front-wall / left-wall / floor corner.
+World frame, origin at the front-wall / left-wall / floor corner. "Left" is defined
+standing at the front wall facing the back wall (so x grows to your right,
+y grows toward the back wall, z is up). This frame is right-handed.
+
+Trap: a camera at the back wall looking forward sees the x = 0 wall on the
+RIGHT of its image. Landmark labeling must follow this convention, or the
+calibration fit becomes a mirrored (left-handed) solution.
 
 - x in [0, width]: left wall x=0, right wall x=width
 - y in [0, length]: front wall y=0, back wall y=length
@@ -57,3 +63,32 @@ it needed no changes to also serve as the week 5 corner-case reference.
 3. Cross-checks against the brute-force reference on an oblique four-surface
    shot and a three-plane vertex hit.
 4. A convergence test on the reference itself (halving dt halves its error).
+
+## Camera model and calibration (`rwm/geometry/`)
+
+- **Camera frame:** OpenCV / ZED "IMAGE" convention (x right, y down, z forward).
+- **Pose convention:** stored camera -> world, `X_w = R_wc X_c + t_wc`. `t_wc` is the
+  camera center in the court frame.
+- **Two estimators on the same landmarks.** `calibrate_pnp` fits the pose to the landmarks'
+  pixel positions (DLT start, Levenberg-Marquardt, covariance from the final Jacobian).
+  `calibrate_kabsch` fits stereo-depth camera-frame points (3D-3D rigid registration).
+  Both are scored on hold-out landmarks by reprojection error in pixels.
+- **Why PnP is primary:** depth error grows with range squared; pixels do not.
+  On simulated data (below) the gap is large. The real gap must be measured on court data.
+- **Rotation parameterisation:** left perturbation `R <- exp(dw) R`. A rotation vector is
+  singular near 180 degrees, and a back-wall camera looking at the front wall is near 180 degrees.
+- **Guards:** coplanar landmarks are rejected; landmarks that come out behind the camera
+  raise an error that names the likely cause (mirrored / left-handed labeling);
+  `leave_one_out_errors` points at a single mis-measured landmark.
+- **Hold-out discipline:** landmarks flagged `holdout` in the CSV are never used in a fit.
+
+Simulated check (ideal intrinsics, exact landmark coordinates, 0.5 px clicking noise,
+stereo depth noise sigma_Z = Z^2 sigma_d / (f B), 300 trials): median camera-center error
+0.40 cm for PnP vs 14.2 cm for the depth-based fit; the reported covariance is
+statistically consistent (mean NEES 5.87 against an ideal 6.0). These are the numbers
+produced by `report/make_figures.py`. Real data adds landmark
+measurement error, intrinsics error and real ZED depth behavior, so expect worse.
+
+Workflow: court visit -> filled `landmarks.csv` -> click each landmark's pixel in a calibration
+frame -> `observations.csv` -> `scripts/calibrate_camera.py`. Dry run first with
+`scripts/synthetic_calibration_demo.py`.

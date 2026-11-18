@@ -1,0 +1,75 @@
+{
+  "drag": {
+    "mass_kg": 0.0397,
+    "radius_m": 0.0286,
+    "cd_assumed": 0.47,
+    "rho": 1.2,
+    "k_per_m": 0.01825326422655785,
+    "ballistic_length_m": 54.78472165789588,
+    "speed_fraction_after_court": 0.800479947001861,
+    "shortfall_m": 1.1838994561024645,
+    "shortfall_approx_m": 1.3566269892563785,
+    "drag_over_weight_at_80ms": 11.908347711515825
+  },
+  "speed_180mph_ms": 80.4672,
+  "m_per_frame": {
+    "60fps": 1.34112,
+    "100fps": 0.804672
+  },
+  "frames_per_court_length_60fps": 9.09090909090909,
+  "drop_e_prior": [
+    0.8246211251235321,
+    0.848528137423857
+  ],
+  "settle_time_ratio_e0.9": 19.000000000000004,
+  "landmarks_total": 26,
+  "landmarks_visible_poseA": 22,
+  "not_visible_poseA": [
+    "N05",
+    "N06",
+    "T09",
+    "T10"
+  ],
+  "oblique_events": [
+    [
+      "front_wall",
+      0.5607
+    ],
+    [
+      "right_wall",
+      0.5811
+    ],
+    [
+      "floor",
+      0.7883
+    ],
+    [
+      "back_wall",
+      1.4034
+    ]
+  ],
+  "oblique_resid_max_mm": 0.2335094908666498,
+  "oblique_resid_median_mm": 0.11315504679716241,
+  "oblique_dt": 2e-05,
+  "reference_convergence_slope": 0.9999999993526042,
+  "drift_solver_max_s": 8.881784197001252e-16,
+  "drift_brute_final_s": 0.0012002121116463371,
+  "mc_trials": 300,
+  "pnp_median_cm": 0.40003633036202624,
+  "kabsch_median_cm": 14.163512304161557,
+  "pnp_p95_cm": 0.9280449971252732,
+  "kabsch_p95_cm": 25.942268609748925,
+  "nees_mean": 5.87182126280401,
+  "nees_ci": 0.392,
+  "holdout_pnp_median_px": 0.6482443034257297,
+  "holdout_kabsch_median_px": 2.0696759226841026,
+  "center_std_example_cm": [
+    0.42928449670136243,
+    0.1322535740585445,
+    0.22339101516059978
+  ],
+  "range_example_Z12": {
+    "depth_sigma_m": 0.42857142857142855,
+    "pixel_plane_sigma_m": 0.008571428571428572
+  }
+}

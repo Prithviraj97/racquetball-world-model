@@ -1,0 +1,10 @@
+{
+  "source": "Factory calibration of our ZED 2i as listed in the appendix of the earlier tracking paper (HD720)",
+  "image_size": [1280, 720],
+  "left":  {"fx": 534.27, "fy": 534.32, "cx": 650.36, "cy": 363.85,
+            "dist_k1_k2_p1_p2_k3": [-0.0519, 0.0251, 0.0002, -0.0004, -0.0102]},
+  "right": {"fx": 536.06, "fy": 536.2, "cx": 643.8, "cy": 363.0,
+            "dist_k1_k2_p1_p2_k3": [-0.0481, 0.0214, 0.0002, -0.0004, -0.0102]},
+  "stereo": {"T_mm": [119.86, -0.135, 0.34], "R_rodrigues": [0.0026, 0.0013, 0.0015]},
+  "note": "Raw (unrectified) parameters. The renderer models the ZED SDK's rectified output: both views use the left K with zero distortion and a pure x baseline of |T|; fx is used for both axes (fx and fy differ by 0.01 %, under 0.03 px over the image)."
+}

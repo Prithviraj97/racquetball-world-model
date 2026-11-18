@@ -11,10 +11,10 @@ Three independent kinds of evidence, in increasing strength:
 import numpy as np
 import pytest
 
-from src.rwm.geometry.court import CourtGeometry
-from src.rwm.dynamics.state import BallState
-from src.rwm.dynamics.collision import simulate
-from src.rwm.dynamics.reference_sim import BruteForceReference
+from rwm.geometry.court import CourtGeometry
+from rwm.dynamics.state import BallState
+from rwm.dynamics.collision import simulate
+from rwm.dynamics.reference_sim import BruteForceReference
 
 G = 9.81
 E = 0.9
@@ -25,7 +25,9 @@ R = BallState(np.zeros(3), np.zeros(3)).radius
 def ball(p, v):
     return BallState(np.array(p, dtype=float), np.array(v, dtype=float))
 
+
 # ---------------------------------------------------------------- 1. hand-derived
+
 def test_floor_drop_time_and_rebound():
     h = 2.0 - R
     traj = simulate(ball([3, 6, 2.0], [0, 0, 0]), COURT, 2.0, gravity=G, restitution=E)
