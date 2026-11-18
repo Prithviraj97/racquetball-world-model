@@ -1,0 +1,39 @@
+{
+  "label": "SIMULATION ONLY (MuJoCo ball + floating racquet)",
+  "vmax": 12.0,
+  "amax": 80.0,
+  "conditions": {
+    "oracle_nodrag": {
+      "episodes": 60,
+      "planned": 60,
+      "hit_rate": 1.0,
+      "legal_return_rate": 0.9666666666666667,
+      "contact_pred_err_cm_median": 0.3153886587507214,
+      "front_wall_err_cm_median": 1.726705567010904
+    },
+    "oracle_drag": {
+      "episodes": 60,
+      "planned": 60,
+      "hit_rate": 1.0,
+      "legal_return_rate": 1.0,
+      "contact_pred_err_cm_median": 0.2147324292963379,
+      "front_wall_err_cm_median": 9.33179210268191
+    },
+    "ekf_nodrag": {
+      "episodes": 60,
+      "planned": 60,
+      "hit_rate": 0.9,
+      "legal_return_rate": 0.7333333333333333,
+      "contact_pred_err_cm_median": 7.407578867560074,
+      "front_wall_err_cm_median": 17.361199000299713
+    },
+    "ekf_drag": {
+      "episodes": 60,
+      "planned": 60,
+      "hit_rate": 0.8333333333333334,
+      "legal_return_rate": 0.7,
+      "contact_pred_err_cm_median": 14.708659962058936,
+      "front_wall_err_cm_median": 26.46043152459157
+    }
+  }
+}

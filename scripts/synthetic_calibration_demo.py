@@ -9,10 +9,10 @@ import os
 
 import numpy as np
 
-from rwm.geometry.calibration import format_report, run_calibration, write_observations
-from rwm.geometry.court import CourtGeometry
-from rwm.geometry.projection import project_court_edges
-from rwm.geometry.synthetic import (DEFAULT_INTRINSICS, back_wall_pose, nominal_landmarks,
+from src.rwm.geometry.calibration import format_report, run_calibration, write_observations
+from src.rwm.geometry.court import CourtGeometry
+from src.rwm.geometry.projection import project_court_edges
+from src.rwm.geometry.synthetic import (DEFAULT_INTRINSICS, back_wall_pose, nominal_landmarks,
                                     simulate_observations, write_landmarks_csv)
 
 ap = argparse.ArgumentParser()

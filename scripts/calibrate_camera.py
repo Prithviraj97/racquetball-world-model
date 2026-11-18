@@ -11,8 +11,8 @@ observations.csv  id,u,v[,Xc,Yc,Zc]: each landmark's pixel in the calibration im
 """
 import argparse
 
-from rwm.geometry.calibration import format_report, run_calibration
-from rwm.geometry.projection import CameraIntrinsics
+from src.rwm.geometry.calibration import format_report, run_calibration
+from src.rwm.geometry.projection import CameraIntrinsics
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--landmarks", required=True)

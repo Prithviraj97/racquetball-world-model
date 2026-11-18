@@ -1,0 +1,17 @@
+100 in drop: impact -7.059 m/s, restitution 0.8314 (target 0.83)
+
+straight:  plane            rwm t (s)   MuJoCo t (s)   dt (ms)   |dp| (cm)
+   front_wall         0.5262        0.5264      0.21       0.05
+   floor              0.8458        0.8460      0.22       5.10
+   back_wall          1.3383        1.3428      4.51       4.33
+
+cross_court:  plane            rwm t (s)   MuJoCo t (s)   dt (ms)   |dp| (cm)
+   front_wall         0.5607        0.5610      0.29       0.10
+   floor              0.8902        0.8904      0.18       3.17
+   back_wall          1.4743        1.4760      1.67       3.60
+
+corner:  plane            rwm t (s)   MuJoCo t (s)   dt (ms)   |dp| (cm)
+   right_wall         0.4147        0.4150      0.26       0.12
+   front_wall         0.4429        0.4432      0.34       1.50
+   floor              0.8060        0.8062      0.21       3.37
+   back_wall          1.2550        1.2476     -7.36       7.21
