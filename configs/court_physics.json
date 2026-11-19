@@ -1,6 +1,10 @@
 {
   "_about": "Single source of truth for the simulated court, ball, camera and racquet. Every script reads this file. Replace assumed values with court-visit measurements as they come in.",
-  "court_m": [6.10, 12.19, 6.10],
+  "court_m": [
+    6.1,
+    12.19,
+    6.1
+  ],
   "_court_note": "Measured from the Blender court model (regulation 20 x 40 x 20 ft = 6.096 x 12.192 x 6.096 m). Replace with laser-measured values after the court visit.",
   "ball": {
     "radius_m": 0.0286,
@@ -13,12 +17,37 @@
   "_ball_note": "Radius and mass from USA Racquetball rule 2. Restitution is the prior from the rule's 68-72 in rebound from 100 in. Contact time, drag coefficient and friction are ASSUMED; measure them (high-fps clip, long flights, oblique shots).",
   "camera": {
     "intrinsics_file": "sim/blender/cameras/zed2i_hd720_paper.json",
-    "position_m": [3.05, 11.89, 3.5],
-    "target_m": [3.05, 0.0, 1.5],
+    "position_m": [
+      3.05,
+      11.89,
+      3.5
+    ],
+    "target_m": [
+      3.05,
+      0.0,
+      1.5
+    ],
     "fps": 60
   },
-  "sensor_noise": {"pixel_px": 0.5, "disparity_px": 0.25},
+  "sensor_noise": {
+    "pixel_px": 0.5,
+    "disparity_px": 0.25
+  },
   "_sensor_note": "ASSUMED noise levels for the simulated ZED; measure on real frames (range sweep).",
-  "racquet": {"restitution": 0.83, "head_radius_m": 0.125, "vmax_mps": 12.0, "amax_mps2": 80.0},
-  "mujoco": {"timestep_s": 0.0002}
+  "racquet": {
+    "restitution": 0.83,
+    "head_radius_m": 0.125,
+    "vmax_mps": 12.0,
+    "amax_mps2": 80.0
+  },
+  "mujoco": {
+    "timestep_s": 0.0002
+  },
+  "opponent": {
+    "shot_speed_mps": [
+      18.0,
+      40.0
+    ]
+  },
+  "_opponent_note": "Simulated opponent shots: 18-40 m/s is about 40-90 mph (recreational to advanced; pros reach 190 mph)."
 }

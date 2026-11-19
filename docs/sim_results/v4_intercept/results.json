@@ -1,0 +1,157 @@
+{
+ "label": "SIMULATION ONLY (MuJoCo ball + floating racquet, limits enforced)",
+ "runs": {
+  "shots_18_40_robot_12mps": {
+   "label": "SIMULATION ONLY (MuJoCo ball + floating racquet)",
+   "vmax": 12.0,
+   "amax": 80.0,
+   "conditions": {
+    "oracle_nodrag": {
+     "episodes": 40,
+     "planned": 35,
+     "hit_rate": 0.875,
+     "frame_hit_rate": 0.05,
+     "legal_return_rate": 0.775,
+     "contact_pred_err_cm_median": 0.4127133903045154,
+     "front_wall_err_cm_median": 2.088464169873192
+    },
+    "oracle_drag": {
+     "episodes": 40,
+     "planned": 38,
+     "hit_rate": 0.75,
+     "frame_hit_rate": 0.0,
+     "legal_return_rate": 0.7,
+     "contact_pred_err_cm_median": 0.47565243691897785,
+     "front_wall_err_cm_median": 11.977480771847052
+    },
+    "ekf_nodrag": {
+     "episodes": 40,
+     "planned": 38,
+     "hit_rate": 0.825,
+     "frame_hit_rate": 0.15,
+     "legal_return_rate": 0.625,
+     "contact_pred_err_cm_median": 7.38386700043282,
+     "front_wall_err_cm_median": 35.96818466298266
+    },
+    "ekf_drag": {
+     "episodes": 40,
+     "planned": 38,
+     "hit_rate": 0.725,
+     "frame_hit_rate": 0.075,
+     "legal_return_rate": 0.475,
+     "contact_pred_err_cm_median": 12.718100737425555,
+     "front_wall_err_cm_median": 36.24658973788584
+    }
+   },
+   "shot_speed_mps": [
+    18.0,
+    40.0
+   ]
+  },
+  "shots_15_25_robot_12mps": {
+   "label": "SIMULATION ONLY (MuJoCo ball + floating racquet)",
+   "vmax": 12.0,
+   "amax": 80.0,
+   "conditions": {
+    "oracle_nodrag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 1.0,
+     "frame_hit_rate": 0.0,
+     "legal_return_rate": 0.925,
+     "contact_pred_err_cm_median": 0.3505982444774506,
+     "front_wall_err_cm_median": 2.0953563577926935
+    },
+    "oracle_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 1.0,
+     "frame_hit_rate": 0.025,
+     "legal_return_rate": 0.975,
+     "contact_pred_err_cm_median": 0.13489002990750007,
+     "front_wall_err_cm_median": 7.600896907814553
+    },
+    "ekf_nodrag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.675,
+     "frame_hit_rate": 0.075,
+     "legal_return_rate": 0.525,
+     "contact_pred_err_cm_median": 10.684810890360277,
+     "front_wall_err_cm_median": 37.554492986824435
+    },
+    "ekf_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.95,
+     "frame_hit_rate": 0.15,
+     "legal_return_rate": 0.625,
+     "contact_pred_err_cm_median": 10.440726908705974,
+     "front_wall_err_cm_median": 38.281451804012114
+    }
+   },
+   "shot_speed_mps": [
+    15.0,
+    25.0
+   ]
+  },
+  "shots_18_40_robot_20mps": {
+   "label": "SIMULATION ONLY (MuJoCo ball + floating racquet)",
+   "vmax": 20.0,
+   "amax": 200.0,
+   "conditions": {
+    "ekf_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.85,
+     "frame_hit_rate": 0.1,
+     "legal_return_rate": 0.6,
+     "contact_pred_err_cm_median": 7.165491620737267,
+     "front_wall_err_cm_median": 44.25869352226408
+    },
+    "oracle_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.925,
+     "frame_hit_rate": 0.0,
+     "legal_return_rate": 0.875,
+     "contact_pred_err_cm_median": 0.2941613240084413,
+     "front_wall_err_cm_median": 12.476846524723328
+    }
+   },
+   "shot_speed_mps": [
+    18.0,
+    40.0
+   ]
+  },
+  "shots_18_40_robot_30mps": {
+   "label": "SIMULATION ONLY (MuJoCo ball + floating racquet)",
+   "vmax": 30.0,
+   "amax": 400.0,
+   "conditions": {
+    "ekf_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.85,
+     "frame_hit_rate": 0.05,
+     "legal_return_rate": 0.65,
+     "contact_pred_err_cm_median": 6.199673498093956,
+     "front_wall_err_cm_median": 51.77031309824058
+    },
+    "oracle_drag": {
+     "episodes": 40,
+     "planned": 40,
+     "hit_rate": 0.925,
+     "frame_hit_rate": 0.0,
+     "legal_return_rate": 0.875,
+     "contact_pred_err_cm_median": 0.2941613240084413,
+     "front_wall_err_cm_median": 12.476846524723328
+    }
+   },
+   "shot_speed_mps": [
+    18.0,
+    40.0
+   ]
+  }
+ }
+}

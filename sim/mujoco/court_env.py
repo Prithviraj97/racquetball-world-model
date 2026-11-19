@@ -35,7 +35,78 @@ class BallParams:
         return RHO_AIR * self.cd * np.pi * self.radius ** 2 / (2 * self.mass)
 
 
-def court_xml(court, ball: BallParams, racquet: bool = True, timestep: float = 2e-4) -> str:
+# Racquet dimensions (USA Racquetball rule 2: total length at most 22 in = 0.559 m). Head is an oval
+# string bed 28 x 23 cm; local frame: z = face normal, y = from handle toward the tip, origin = head center.
+HEAD_HALF = (0.115, 0.14)       # half width (x), half length (y) of the string bed
+BED_HALF_THICK = 0.004
+
+
+def racquet_xml(solref, friction) -> str:
+    a, b = HEAD_HALF
+    n = 28
+    pts = [(1.03 * a * np.cos(2 * np.pi * k / n), 1.03 * b * np.sin(2 * np.pi * k / n)) for k in range(n)]
+    rim = "\n".join(  # frame: ring of capsules around the string bed (collides)
+        f'      <geom name="racquet_rim{k}" type="capsule" fromto="{p[0]:.4f} {p[1]:.4f} 0 {q[0]:.4f} {q[1]:.4f} 0" '
+        f'size="0.0075" mass="0" solref="{solref}" friction="{friction} 0 0" rgba=".15 .15 .18 1"/>'
+        for k, (p, q) in enumerate(zip(pts, pts[1:] + pts[:1])))
+    strings = []
+    for x in np.arange(-a + 0.012, a - 0.005, 0.017):  # mains (along y), visual only
+        h = b * np.sqrt(max(1 - (x / a) ** 2, 0))
+        strings.append(f'      <geom type="capsule" fromto="{x:.4f} {-h:.4f} 0 {x:.4f} {h:.4f} 0" size="0.0007" '
+                       f'mass="0" contype="0" conaffinity="0" rgba=".95 .95 .85 1"/>')
+    for y in np.arange(-b + 0.012, b - 0.005, 0.017):  # crosses (along x), visual only
+        w = a * np.sqrt(max(1 - (y / b) ** 2, 0))
+        strings.append(f'      <geom type="capsule" fromto="{-w:.4f} {y:.4f} 0 {w:.4f} {y:.4f} 0" size="0.0007" '
+                       f'mass="0" contype="0" conaffinity="0" rgba=".95 .95 .85 1"/>')
+    strings = "\n".join(strings)
+    yb = -1.03 * b
+    return f'''
+    <body name="racquet" pos="0 0 0">  <!-- slide joints carry the full position -->
+      <joint name="rq_x" type="slide" axis="1 0 0"/><joint name="rq_y" type="slide" axis="0 1 0"/>
+      <joint name="rq_z" type="slide" axis="0 0 1"/>
+      <joint name="rq_ball" type="ball"/>
+      <geom name="racquet_bed" type="ellipsoid" size="{a} {b} {BED_HALF_THICK}" mass="0.2" solref="{solref}"
+            friction="{friction} 0 0" rgba=".9 .9 .8 .25"/>
+{rim}
+{strings}
+      <geom name="racquet_throat_l" type="capsule" fromto="-0.04 {yb + 0.01:.4f} 0 0 {yb - 0.06:.4f} 0" size="0.007"
+            mass="0" contype="0" conaffinity="0" rgba=".15 .15 .18 1"/>
+      <geom name="racquet_throat_r" type="capsule" fromto="0.04 {yb + 0.01:.4f} 0 0 {yb - 0.06:.4f} 0" size="0.007"
+            mass="0" contype="0" conaffinity="0" rgba=".15 .15 .18 1"/>
+      <geom name="racquet_handle" type="capsule" fromto="0 {yb - 0.06:.4f} 0 0 {yb - 0.26:.4f} 0" size="0.014"
+            mass="0" contype="0" conaffinity="0" rgba=".05 .05 .05 1"/>
+    </body>'''
+
+
+def court_lines_xml(W, L) -> str:
+    """Floor markings (visual only): service line 15 ft, short line 20 ft, service-box lines 18 in from the
+    side walls, drive-serve lines 3 ft, dashed receiving line 25 ft. Lines are 1.5 in wide."""
+    lw, z = 0.0381, 0.0008
+    def box(x0, x1, y0, y1, rgba):
+        return (f'    <geom type="box" pos="{(x0 + x1) / 2:.4f} {(y0 + y1) / 2:.4f} {z}" '
+                f'size="{(x1 - x0) / 2:.4f} {(y1 - y0) / 2:.4f} {z}" contype="0" conaffinity="0" rgba="{rgba}"/>')
+    red, out = ".8 .1 .1 1", []
+    out += [box(0, W, 4.572, 4.572 + lw, red), box(0, W, 6.096 - lw, 6.096, red)]
+    for x in (0.457, W - 0.457 - lw, 0.914, W - 0.914 - lw):
+        out.append(box(x, x + lw, 4.572, 6.096, red))
+    for k in range(12):
+        x0 = k * W / 12 + 0.06
+        out.append(box(x0, x0 + W / 24, 7.620, 7.620 + lw, red))
+    return "\n".join(out)
+
+
+def camera_xml(name, pos, target, fovy, up=(0.0, 0.0, 1.0)) -> str:
+    """Fixed MuJoCo camera looking from pos at target (image x right, image y up)."""
+    pos, target, up = (np.asarray(v, float) for v in (pos, target, up))
+    fwd = (target - pos) / np.linalg.norm(target - pos)
+    x = np.cross(fwd, up)
+    x /= np.linalg.norm(x)
+    y = np.cross(x, fwd)
+    return (f'    <camera name="{name}" pos="{pos[0]:.3f} {pos[1]:.3f} {pos[2]:.3f}" fovy="{fovy:.1f}" '
+            f'xyaxes="{x[0]:.4f} {x[1]:.4f} {x[2]:.4f} {y[0]:.4f} {y[1]:.4f} {y[2]:.4f}"/>')
+
+
+def court_xml(court, ball: BallParams, racquet: bool = True, timestep: float = 2e-4, cameras=()) -> str:
     W, L, H = court.width, court.length, court.height
     t = 0.1
     sw = " ".join(str(v) for v in ball.solref_wall)
@@ -52,22 +123,20 @@ def court_xml(court, ball: BallParams, racquet: bool = True, timestep: float = 2
         f'    <geom name="{n}" type="box" pos="{c[0]} {c[1]} {c[2]}" size="{s[0]} {s[1]} {s[2]}" '
         f'solref="{sw}" friction="{ball.friction} 0 0" rgba="{".75 .6 .4 1" if n == "floor" else ".9 .9 .9 .12"}"/>'
         for n, (c, s) in walls.items())
-    rq = ""
-    if racquet:  # strung head ~ 0.25 m wide; thin cylinder whose axis is the face normal
-        rq = f'''
-    <body name="racquet" pos="0 0 0">  <!-- slide joints carry the full position -->
-      <joint name="rq_x" type="slide" axis="1 0 0"/><joint name="rq_y" type="slide" axis="0 1 0"/>
-      <joint name="rq_z" type="slide" axis="0 0 1"/>
-      <joint name="rq_ball" type="ball"/>
-      <geom name="racquet" type="cylinder" size="0.125 0.01" mass="0.2" solref="{sr}"
-            friction="{ball.friction} 0 0" rgba=".85 .1 .1 1"/>
-    </body>'''
+    rq = racquet_xml(sr, ball.friction) if racquet else ""
+    cams = "\n".join([camera_xml("overview", (W / 2, L + 2.5, 6.5), (W / 2, L * 0.42, 0.3), 70),
+                      camera_xml("side", (W + 7.0, L * 0.55, 4.5), (W / 2, L * 0.5, 1.5), 60),
+                      camera_xml("player", (W / 2, L - 0.4, 1.9), (W / 2, 0.0, 1.2), 75)] + list(cameras))
     return f'''<mujoco model="racquetball_court">
   <option timestep="{timestep}" gravity="0 0 -9.81" integrator="implicitfast"/>
-  <visual><headlight ambient=".5 .5 .5" diffuse=".5 .5 .5"/></visual>
+  <visual><headlight ambient=".5 .5 .5" diffuse=".5 .5 .5"/><global fovy="60" offwidth="1920" offheight="1080"/></visual>
   <default><geom condim="{1 if ball.friction == 0 else 3}" solimp="0.99 0.999 0.0001"/></default>
   <worldbody>
 {geoms}
+{court_lines_xml(W, L)}
+    <light pos="{W / 2} {L * 0.25} {H - 0.05}" dir="0 0 -1" diffuse=".45 .45 .45" castshadow="false"/>
+    <light pos="{W / 2} {L * 0.75} {H - 0.05}" dir="0 0 -1" diffuse=".45 .45 .45" castshadow="false"/>
+{cams}
     <body name="ball" pos="{W / 2} {L / 2} 1">
       <freejoint name="ball"/>
       <geom name="ball" type="sphere" size="{ball.radius}" mass="{ball.mass}" rgba=".05 .3 .95 1"/>
@@ -85,13 +154,14 @@ class Contact:
     pos: np.ndarray
     v_before: np.ndarray
     v_after: Optional[np.ndarray] = None
+    part: str = ""          # for racquet contacts: "racquet_bed" (strings) or "racquet_rimK" (frame)
 
 
 class CourtSim:
     def __init__(self, court, ball: BallParams = BallParams(), racquet: bool = True,
-                 drag: bool = True, timestep: float = 2e-4):
+                 drag: bool = True, timestep: float = 2e-4, cameras=()):
         self.court, self.ball, self.drag = court, ball, drag
-        self.model = mujoco.MjModel.from_xml_string(court_xml(court, ball, racquet, timestep))
+        self.model = mujoco.MjModel.from_xml_string(court_xml(court, ball, racquet, timestep, cameras))
         self.data = mujoco.MjData(self.model)
         self.has_racquet = racquet
         self.ball_geom = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "ball")
@@ -119,7 +189,7 @@ class CourtSim:
 
     # -------------------------------------------------------------- racquet (kinematic)
     def set_racquet(self, pos, quat, vel, omega=np.zeros(3)):
-        """quat (w, x, y, z): rotates the cylinder axis (local z) to the face normal."""
+        """quat (w, x, y, z) of the racquet frame: local z = face normal, local y = handle -> tip."""
         q, dq = self.data.qpos, self.data.qvel
         q[7:10], q[10:14] = pos, quat
         dq[6:9], dq[9:12] = vel, omega
@@ -145,10 +215,12 @@ class CourtSim:
             c = d.contact[i]
             if self.ball_geom in (c.geom1, c.geom2):
                 other = c.geom2 if c.geom1 == self.ball_geom else c.geom1
-                touching[mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, other)] = c.pos.copy()
-        for name, pos in touching.items():
+                name = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, other)
+                key = "racquet" if name.startswith("racquet") else name
+                touching.setdefault(key, (c.pos.copy(), name))
+        for name, (pos, part) in touching.items():
             if name not in self._in_contact:
-                self.contacts.append(Contact(d.time, name, pos, v_before))
+                self.contacts.append(Contact(d.time, name, pos, v_before, part=part))
                 self._in_contact[name] = self.contacts[-1]
         for name in list(self._in_contact):
             if name not in touching:

@@ -19,10 +19,10 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "src")]  # works from any folder, with or without pip install -e .
 from sim import config  # noqa: E402
-from sim.mujoco.court_env import CourtSim  # noqa: E402
+from sim.mujoco.court_env import CourtSim, camera_xml  # noqa: E402
 
 from rwm.estimation.filter import CHI2_3_999, BallEKF, FilterConfig  # noqa: E402
-from rwm.robotics.intercept import aim_velocity, hermite, hermite_limits, plan_hit, quat_z_to  # noqa: E402
+from rwm.robotics.intercept import aim_velocity, hermite, hermite_limits, plan_hit, racquet_quat  # noqa: E402
 
 CFG = config.load()                       # configs/court_physics.json
 COURT = config.court(CFG)
@@ -40,16 +40,18 @@ REST = np.array([COURT.width / 2, 9.5, 1.0])
 def opponent_shot(rng):
     p0 = np.array([rng.uniform(1.0, 5.1), rng.uniform(8.0, 10.5), rng.uniform(0.5, 1.5)])
     tgt = np.array([rng.uniform(1.0, 5.1), 0.0, rng.uniform(0.8, 2.5)])
-    return p0, aim_velocity(p0, tgt, rng.uniform(15.0, 25.0))
+    return p0, aim_velocity(p0, tgt, rng.uniform(*CFG["opponent"]["shot_speed_mps"]))
 
 
 class Episode:
     def __init__(self, rng, perception, drag, vmax, amax):
         self.rng, self.perception, self.vmax, self.amax = rng, perception, vmax, amax
+        zed = camera_xml("zed_left", CFG["camera"]["position_m"], CFG["camera"]["target_m"],
+                         float(np.degrees(2 * np.arctan(IMG[1] / 2 / INTR.fy))))
         self.sim = CourtSim(COURT, config.ball_params(CFG), racquet=True, drag=drag,
-                            timestep=CFG["mujoco"]["timestep_s"])
+                            timestep=CFG["mujoco"]["timestep_s"], cameras=[zed])
         self.p0, self.v0 = opponent_shot(rng)
-        self.sim.reset(self.p0, self.v0, REST, quat_z_to(np.array([0.0, -1.0, 0.0])))
+        self.sim.reset(self.p0, self.v0, REST, racquet_quat(np.array([0.0, -1.0, 0.0])))
         self.ekf = BallEKF(COURT, POSE, INTR, FilterConfig(
             radius=CFG["ball"]["radius_m"], restitution=E_BALL, sigma_accel=5.0, sigma_px=SIGMA_PX,
             sigma_disp=SIGMA_DISP, baseline=BASELINE))
@@ -117,9 +119,9 @@ class Episode:
         vpk, apk = hermite_limits(p_r, v_r, plan.racquet_pos, plan.speed * plan.normal, T)
         feasible = bool(vpk <= self.vmax and apk <= self.amax)
         self.plans.append([t, plan.t_hit, *plan.ball_pos, *plan.racquet_pos, plan.speed, float(feasible)])
-        if feasible or self.plan is None:  # keep the last feasible plan otherwise
+        if feasible:  # the racquet never exceeds its limits: infeasible plans are not executed
             self.plan = plan
-            self.seg = (t, p_r, v_r, plan.t_hit, plan.racquet_pos, plan.speed * plan.normal, quat_z_to(plan.normal))
+            self.seg = (t, p_r, v_r, plan.t_hit, plan.racquet_pos, plan.speed * plan.normal, racquet_quat(plan.normal))
         if plan.t_hit - t < 0.06:
             self.committed, self.feasible_at_commit = True, feasible
 
@@ -129,10 +131,10 @@ class Episode:
             state = self.camera_frame(t)
             self.replan(t, state)
             self.next_frame += 1
-        if self.committed and self.ball_at_hit is None and t >= self.plan.t_hit:
+        if self.committed and self.plan is not None and self.ball_at_hit is None and t >= self.plan.t_hit:
             self.ball_at_hit = sim.ball_state()[0]
         p, v = self.racquet_now(t)
-        quat = self.seg[6] if self.seg is not None else quat_z_to(np.array([0.0, -1.0, 0.0]))
+        quat = self.seg[6] if self.seg is not None else racquet_quat(np.array([0.0, -1.0, 0.0]))
         sim.set_racquet(p, quat, v)
 
     def run(self, duration=2.5):
@@ -142,7 +144,7 @@ class Episode:
     def outcome(self):
         cs = self.sim.contacts
         hit = next((c for c in cs if c.geom == "racquet"), None)
-        out = {"hit": hit is not None, "legal_return": False, "front_wall_err_cm": np.nan,
+        out = {"hit": hit is not None, "frame_hit": hit is not None and "rim" in hit.part, "legal_return": False, "front_wall_err_cm": np.nan,
                "contact_pred_err_cm": np.nan, "had_plan": self.plan is not None,
                "feasible_at_commit": self.feasible_at_commit}
         if self.ball_at_hit is not None:  # predicted vs true ball center at the committed contact time
@@ -173,13 +175,19 @@ def main():
     ap.add_argument("--vmax", type=float, default=CFG["racquet"]["vmax_mps"], help="racquet speed limit (m/s)")
     ap.add_argument("--amax", type=float, default=CFG["racquet"]["amax_mps2"], help="racquet accel limit (m/s^2)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--conditions", nargs="*", default=["oracle_nodrag", "oracle_drag", "ekf_nodrag", "ekf_drag"])
+    ap.add_argument("--shot-speed", type=float, nargs=2, default=None, metavar=("MIN", "MAX"),
+                    help="opponent shot speed range in m/s (default: from the config)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rows, results = [], {"label": "SIMULATION ONLY (MuJoCo ball + floating racquet)", "vmax": a.vmax,
                          "amax": a.amax, "conditions": {}}
-    for perception in ("oracle", "ekf"):
-        for drag in (False, True):
-            name = f"{perception}_{'drag' if drag else 'nodrag'}"
+    if a.shot_speed:
+        CFG["opponent"]["shot_speed_mps"] = list(a.shot_speed)
+    results["shot_speed_mps"] = CFG["opponent"]["shot_speed_mps"]
+    for name in a.conditions:
+        perception, drag = name.split("_")[0], name.endswith("_drag")
+        if True:
             rng = np.random.default_rng(a.seed)  # same shots in every condition
             outs = []
             for i in range(a.episodes):
@@ -192,6 +200,7 @@ def main():
             planned = [o for o in outs if o["had_plan"]]
             res = {"episodes": len(outs), "planned": len(planned),
                    "hit_rate": float(np.mean([o["hit"] for o in outs])),
+                   "frame_hit_rate": float(np.mean([o["frame_hit"] for o in outs])),
                    "legal_return_rate": float(np.mean([o["legal_return"] for o in outs])),
                    "contact_pred_err_cm_median": float(np.nanmedian([o["contact_pred_err_cm"] for o in planned])),
                    "front_wall_err_cm_median": float(np.nanmedian([o["front_wall_err_cm"] for o in outs]))

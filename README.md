@@ -34,8 +34,9 @@ pytest
 
 | Command (from the repo folder) | What it does |
 |---|---|
-| `python scripts\view_interception.py` | MuJoCo window: opponent shot, ZED + EKF, floating racquet returns it (`--seed`, `--slow`, `--perception oracle`, `--no-drag`) |
+| `python scripts\view_interception.py` | MuJoCo window, real time: opponent shot, ZED + EKF, racquet returns it (`--view overview/side/player/zed/free`, `--slow 5`, `--seed`, `--perception oracle`, `--no-drag`) |
 | `python scripts\run_interception.py --episodes 60 --out sim_out\intercept` | Many rallies, hit/return statistics |
+| `python scripts\record_interception.py --view overview --out sim_out\rally.gif` | Save one rally as a GIF plus a contact still and a racquet close-up |
 | `python scripts\mujoco_bounce_check.py` | MuJoCo bounce vs the rwm solver |
 | `python scripts\make_sim_shots.py --out sim_out\shots.json --after-first 4` | Ball trajectories from MuJoCo (real-world path: drag + soft contacts); `--engine rwm` for the ideal model |
 | `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b -P sim\blender\render_court.py -- --blend <court.blend> --shots sim_out\shots.json --out sim_out\data --motion-blur 0.5 --ball-crop 48` | Render those shots with the simulated ZED 2i |

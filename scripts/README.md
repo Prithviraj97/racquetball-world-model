@@ -9,3 +9,4 @@ that isn't part of the reusable package (`rwm/`) or an automated check
 - `mujoco_bounce_check.py` -- MuJoCo ball vs the rwm solver (independent-engine check; needs `pip install mujoco`).
 - `run_interception.py` -- closed loop in MuJoCo: opponent shot, simulated ZED, EKF, planner, floating racquet.
 - `view_interception.py` -- watch one rally in the MuJoCo viewer.
+- `record_interception.py` -- save one rally as a GIF (plus contact still and racquet close-up).
