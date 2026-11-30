@@ -1,4 +1,4 @@
-"""Watch one closed-loop episode in the MuJoCo viewer (needs a display).
+"""Watch one closed-loop episode in the MuJoCo viewer.
 
     python scripts/view_interception.py                        # real time, whole-court view
     python scripts/view_interception.py --slow 5 --view player # 5x slow motion, behind the racquet
@@ -22,8 +22,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "src")]  # works from any folder, with or without pip install -e .
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from run_interception import CFG, Episode  # noqa: E402
-
+from run_interception import CFG, Episode
 
 def main():
     ap = argparse.ArgumentParser()
