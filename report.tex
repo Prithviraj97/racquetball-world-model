@@ -1,0 +1,292 @@
+\documentclass[11pt]{article}
+\usepackage[preprint]{tmlr}            % TMLR layout, no journal header, author shown
+\setcitestyle{numbers,square,citesep={,}}          % keep numeric citations
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,caption,enumitem,microtype,xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\captionsetup{labelfont=bf,skip=6pt}
+\setlist{leftmargin=1.6em,itemsep=2pt}
+\renewcommand{\arraystretch}{1.2}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{remark}\newtheorem{remark}{Remark}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vx}{\mathbf{x}}
+\newcommand{\vp}{\mathbf{p}}
+\newcommand{\vv}{\mathbf{v}}
+\newcommand{\vn}{\mathbf{n}}
+\newcommand{\vg}{\mathbf{g}}
+\newcommand{\vJ}{\mathbf{J}}
+\newcommand{\mps}{\,\mathrm{m/s}}
+
+\title{A Court-Grounded World Model for Racquetball: Geometry, 3D Collision Dynamics, and a Plan for Validating Them on a Real Court}
+\author{\name Prithvi Raj Singh \email prithvi.singh1@louisiana.edu\\
+\addr University of Louisiana at Lafayette\\
+\addr CSCE 629 (Instructor: Anthony Maida) \quad \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}\noindent
+Racquetball is a hard test case for 3D perception: a 40\,g ball moves at up to $80\mps$ inside a fully enclosed, six-surface court, and a camera sees only a handful of frames between impacts. An image-plane tracker cannot say where or when the ball will meet a wall, the floor, or a corner, because it has no model of the room. This report presents the design, mathematics, and validation plan of a \emph{court-grounded world model}: an explicit court geometry, a calibrated camera pose, an exact event-driven impact predictor, and a framework for propagating uncertainty into predicted impacts. We prove that frictionless multi-plane contacts in an orthogonal court decouple, show exactly where friction and spin break that decoupling, and quantify that neglecting air drag---an assumption we initially made---misplaces a full-court flight by about a meter. Everything reported so far comes from simulation and independent-implementation cross-checks (40 automated tests; 300-trial calibration Monte Carlo). We then pre-register six falsifiable hypotheses for the real court, describe how failures will drive model revision, and outline the open release.
+\end{abstract}
+
+\section{Introduction}
+A regulation racquetball weighs about 40\,g and has a 5.7\,cm diameter; hit hard it travels at roughly $80\mps$ (180\,mph) inside a $6.1\times12.2\times6.1$\,m court bounded by six reflecting surfaces (four walls, floor, and ceiling). At 60 frames per second the ball moves 1.34\,m between frames, so a front-to-back flight spans about nine frames and most impacts fall \emph{between} samples. A tracker that only observes image-plane motion cannot predict the next impact; for that it needs a model of the room.
+
+Our earlier tracker~\cite{singh} fuses detections with a kinematic model and beats generic multi-object trackers, but detects collisions as image-plane threshold crossings, works in a camera-centered frame, and fuses measurements heuristically. Feedback on that work (an AI-generated review, which we treat as guidance rather than authority) asked for explicit court geometry, a calibrated camera pose, and principled uncertainty. This report is the plan for the next system, written \emph{before} the real-court experiments so that the design can be tested against reality rather than fitted to it. We use the verification/validation distinction of Oberkampf and Roy~\cite{oberkampf}: \emph{verification} asks whether we solve our mathematical model correctly, and can be answered in simulation with independent implementations; \emph{validation} asks whether the model describes the real court, and can only be answered with real data.
+
+\paragraph{Contributions.}
+(1) A court-frame world model with inset-box contact geometry, and a camera calibration pipeline with two estimators, uncertainty, and guards against labeling errors (Sec.~\ref{sec:design}). (2) An exact event-driven impact predictor, a proof that frictionless multi-plane contacts decouple in an orthogonal court, and a derivation of how friction and spin couple them (Sec.~\ref{sec:dyn}). (3) A quantified model-fidelity budget showing that air drag, not corners, is the largest unmodeled effect for fast shots (Sec.~\ref{sec:dyn}). (4) A layered verification suite with results (Sec.~\ref{sec:sim}). (5) Six pre-registered hypotheses for the real court, a revision protocol, and a release plan (Secs.~\ref{sec:real}--\ref{sec:release}).
+
+\section{Related Work}
+Fast, blurred, small objects are a known weak spot of detectors and trackers~\cite{rozumnyi}. A ``world model'' is an internal model that predicts how the environment evolves and supports planning~\cite{ha}; ours is structured (explicit geometry and physics, with learned parameters only where physics is silent). The closest robotic analogues are table-tennis systems~\cite{mulling,dambrosio}, which reason about one flat bounce surface; a racquetball court has six, with real edges and corners. Impact mechanics, restitution, and Coulomb friction are surveyed in~\cite{stronge}; multi-contact impact as a complementarity problem in~\cite{stewart,stewarttrinkle}; spin and slip at a rough surface in~\cite{garwin,cross}. For calibration and estimation we use standard tools: the direct linear transform~\cite{hz}, least-squares rigid registration~\cite{kabsch,umeyama}, Levenberg--Marquardt~\cite{marquardt}, the cheirality constraint~\cite{chirality}, NEES consistency testing~\cite{barshalom}, and saltation matrices for sensitivity through impacts~\cite{hiskens}. Our contribution is their assembly, validation, and honest scoping for this court, not new estimators.
+
+\section{Problem Setup and Assumptions}\label{sec:setup}
+A ball of radius $r$ and mass $m$ moves in a court $\mathcal C=[0,W]\times[0,L]\times[0,H]$ observed by one fixed stereo camera. The goal is to estimate the ball state $\vx=(\vp,\vv)$ and predict the \emph{time, place, and post-impact velocity} of its next contacts with calibrated uncertainty. Table~\ref{tab:assump} lists the baseline assumptions, how each may fail, and how we will check it; each failure mode appears again in the validation plan.
+
+\begin{table}[h]\centering
+\caption{Baseline modeling assumptions. ``Check'' names the real-court test that can falsify each one.}\label{tab:assump}
+\begin{tabular}{@{}p{0.04\textwidth}p{0.33\textwidth}p{0.53\textwidth}@{}}
+\toprule
+ & Assumption & Why it may fail $\;/\;$ check \\\midrule
+A1 & Rigid, planar, mutually orthogonal surfaces & Back wall only $\ge$12\,ft high; doors, glass. Measure diagonals, features. \\
+A2 & Constant gravity $g=9.81\,\mathrm{m/s^2}$ & Negligible variation. \\
+A3 & No aerodynamic force between impacts & \textbf{Violated} (Sec.~\ref{sec:fidelity}); fit drag from long flights. \\
+A4 & Instantaneous, frictionless Newton impact, per-surface $e_i$ & Spin/friction couple contacts (Prop.~\ref{prop:fric}); test with corner shots. \\
+A5 & Sphere of radius $r$; contact when center is $r$ from a plane & Ball deformation; compare predicted vs.\ marked impact points. \\
+A6 & Fixed camera, known rectified pinhole intrinsics & Rolling shutter, mount drift; re-check landmarks each session. \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{World-Model Design}\label{sec:design}
+\subsection{Court frame and contact geometry}
+We fix a right-handed court frame (Fig.~\ref{fig:court}): standing at the front wall facing the back wall, the left wall is $x=0$ and $x$ grows to the right; $y$ grows toward the back wall; $z$ is up. The dimensions are $W\times L\times H=6.096\times12.192\times6.096$\,m (20$\times$40$\times$20\,ft), with a back wall at least 12\,ft high~\cite{usar}, so the back wall is a \emph{bounded} plane, not a full face. Each surface is a plane $\vn_i^{\top}\vp=c_i$ with inward unit normal $\vn_i$, and the signed distance of a point to it is
+\begin{equation}
+d_i(\vp)=\vn_i^{\top}\vp-c_i\;(\ge 0\text{ inside}),\qquad \vn_i\in\{\pm\mathbf e_x,\pm\mathbf e_y,\pm\mathbf e_z\}.
+\end{equation}
+A ball of radius $r$ touches plane $i$ when $d_i(\vp)=r$. Hence the ball \emph{center} lives in the inset box $B_r=[r,W-r]\times[r,L-r]\times[r,H-r]$ and every contact is the center reaching a face of $B_r$. Because the court interior is an intersection of half-spaces (a convex region whose edges, seen from inside, are concave), every edge or corner contact is simply a \emph{simultaneous} contact with the incident planes; no sphere-versus-edge geometry arises. This reduces ``corner dynamics'' to a multi-contact impact problem (Sec.~\ref{sec:dyn}).
+
+\begin{figure}[!tb]\centering
+\includegraphics[width=0.75\textwidth]{figures/court3d.pdf}
+\caption{Court frame, inset box $B_r$ (drawn with exaggerated $r$), a high back-wall camera pose, and the landmark set. Faded markers are not visible from this pose (4 of 26).}\label{fig:court}
+\end{figure}
+
+\subsection{Camera model and geometry as a measurement}
+We use the pinhole model in the OpenCV/ZED convention (camera $x$ right, $y$ down, $z$ forward): a camera point $(X,Y,Z)$ projects to $u=f_xX/Z+c_x$, $v=f_yY/Z+c_y$. The pose is stored camera-to-world, $\mathbf X_w=R_{wc}\mathbf X_c+\mathbf t_{wc}$, so $\mathbf t_{wc}$ is the camera center. A pixel $\tilde{\mathbf u}=(u,v,1)^{\top}$ defines the world ray $\mathbf C+\lambda\hat{\mathbf d}$ with $\hat{\mathbf d}\propto R_{wc}K^{-1}\tilde{\mathbf u}$.
+
+\paragraph{Impact without depth.} At a wall contact the ball center lies on a known plane, so a single pixel fixes its 3D position:
+\begin{equation}
+\mathbf X=\mathbf C+\lambda\hat{\mathbf d},\qquad \lambda=\frac{c_i+r-\vn_i^{\top}\mathbf C}{\vn_i^{\top}\hat{\mathbf d}}.
+\end{equation}
+The in-plane error is $\sigma_{\text{plane}}\approx\lambda\,\sigma_{px}/(f\,|\vn_i^{\top}\hat{\mathbf d}|)$, whereas stereo depth error grows as $\sigma_Z\approx Z^{2}\sigma_d/(fB)$. With $f=700$\,px, $B=0.12$\,m (ZED~2i baseline~\cite{zed}), $\sigma_d=0.25$\,px, $\sigma_{px}=0.5$\,px, a front-wall impact 12\,m away has $\sigma_Z=0.43$\,m but $\sigma_{\text{plane}}=8.6$\,mm (Fig.~\ref{fig:calib}a). The geometric model therefore improves the \emph{measurement}, not only the physics. (The noise values are illustrative assumptions; Hypothesis H3 tests the depth law on real data.)
+
+\subsection{Camera-to-court calibration}
+Given landmarks with measured world coordinates $\mathbf w_k$ and pixel observations $\mathbf u_k$, we estimate the pose with two independent estimators and compare them on hold-out landmarks never used in a fit.
+
+\textbf{Pixel-based (PnP).} Minimize the reprojection error over the world-to-camera transform $(R,\mathbf t)$,
+\begin{equation}\min_{R,\mathbf t}\sum_k\bigl\|\pi(R\mathbf w_k+\mathbf t)-\mathbf u_k\bigr\|^{2},\end{equation}
+initialized by the direct linear transform~\cite{hz} and refined by Levenberg--Marquardt~\cite{marquardt} with a left perturbation $R\leftarrow\exp([\delta]_\times)R$. A rotation-vector parameterization is singular near $180^\circ$, which is exactly the attitude of a back-wall camera looking at the front wall. The final Jacobian $J$ gives the parameter covariance $\Sigma=\hat\sigma^{2}(J^{\top}J)^{-1}$, propagated to a camera-center standard deviation.
+
+\textbf{Depth-based (Kabsch).} Given depth-derived camera-frame points $\mathbf q_k$, the rigid fit $\min_{R,\mathbf t}\sum_k\|R\mathbf q_k+\mathbf t-\mathbf w_k\|^2$ over $R\in SO(3)$ is solved in closed form~\cite{kabsch,umeyama}:
+\begin{gather}H=\sum_k(\mathbf q_k-\bar{\mathbf q})(\mathbf w_k-\bar{\mathbf w})^{\top}=U\Sigma V^{\top},\notag\\ R=V\,\mathrm{diag}(1,1,\det(VU^{\top}))\,U^{\top},\qquad \mathbf t=\bar{\mathbf w}-R\bar{\mathbf q}.\end{gather}
+
+\textbf{Guards.} Coplanar landmark sets are rejected (PnP is ill-conditioned). Inverting the signs of camera coordinates leaves pixels unchanged, so a mirrored (left-handed) labeling of the world frame admits an equally good fit with every landmark \emph{behind} the camera~\cite{chirality}; we reject solutions with non-positive median depth, turning an invisible labeling error into an explicit failure. A leave-one-out prediction error flags a single mis-measured landmark.
+
+\subsection{Software design and modularity}
+The code is organized as a package whose modules map one-to-one to the pipeline (Fig.~\ref{fig:pipe}): geometry, dynamics, estimation, perception, evaluation. Two rules matter. First (planned, not yet built), simulated and real data will be written into the \emph{same dataset layout} (images, depth, intrinsics, landmark files, plus ground truth for simulation), so switching from simulation to the court changes a folder, not code. Second, the runtime impact predictor and the reference simulator that checks it share plane \emph{data} but no collision \emph{logic}; otherwise their agreement would prove nothing.
+
+\begin{figure}[!tb]\centering
+\includegraphics[width=0.95\textwidth]{figures/pipeline.pdf}
+\caption{Data flow. Solid green blocks are implemented and verified in simulation; dashed blocks are planned. Simulation and real recordings will enter through one dataset layout. The reference simulator is used only to verify the predictor.}\label{fig:pipe}
+\end{figure}
+
+\section{3D Collision Dynamics}\label{sec:dyn}
+\subsection{Free flight and exact event times}
+With gravity $\vg=(0,0,-g)$, motion between contacts is the exact parabola $\vp(t)=\vp_0+\vv_0t+\tfrac12\vg t^{2}$. For each face of $B_r$, write the bound $b$ on axis $a$ and the approach direction $s=\pm1$. For the horizontal axes the first-crossing time is linear, $t=(b-p_{0,a})/v_{0,a}$ if $s\,v_{0,a}>0$. For the floor ($z=r$) and the ceiling ($z=H-r$), the quadratic $\pm\tfrac12 g t^{2}+v_{z}t+(z_0-z^{\ast})=0$ yields
+\begin{equation}
+t_{\text{floor}}=\frac{v_z+\sqrt{v_z^{2}+2g(z_0-r)}}{g},\qquad
+t_{\text{ceil}}=\frac{v_z-\sqrt{v_z^{2}-2g(H-r-z_0)}}{g},
+\end{equation}
+the latter existing only for $v_z>0$ and a non-negative discriminant (the smaller root is the first crossing). The event-driven algorithm is:
+\begin{enumerate}
+\item Compute $t_i$ for every plane the ball is approaching; set $t^{\ast}=\min_i t_i$.
+\item Advance to $t^{\ast}$ in closed form and snap the contact coordinates exactly to their bounds.
+\item Let $S=\{i:t_i-t^{\ast}\le\varepsilon\}$ be the contact set; apply the impact law of Sec.~\ref{sec:impact}.
+\item Repeat from the new state until the horizon or until the ball settles.
+\end{enumerate}
+Each event costs $O(6)$ operations and carries no integration error, so multi-bounce predictions do not drift.
+
+\subsection{Impact law and multi-plane contact}\label{sec:impact}
+For a frictionless point mass with Newton restitution $e_i$, contact $i$ obeys the complementarity conditions
+\begin{equation}
+\mathbf v^{+}=\mathbf v^{-}+\tfrac1m\sum_{j\in S}\lambda_j\vn_j,\qquad 0\le\lambda_i\;\perp\;w_i:=\vn_i^{\top}\mathbf v^{+}+e_i\,\vn_i^{\top}\mathbf v^{-}\ge0 .
+\end{equation}
+\begin{proposition}[Decoupling]\label{prop:dec}
+If the normals of the contact set $S$ are mutually orthogonal, the impulses are $\lambda_i=m(1+e_i)\max(0,-\vn_i^{\top}\mathbf v^{-})$ and
+\begin{equation}\label{eq:reflect}
+\mathbf v^{+}=\mathbf v^{-}-\sum_{i\in S}(1+e_i)\,\min(0,\vn_i^{\top}\mathbf v^{-})\,\vn_i .
+\end{equation}
+The result is independent of the order in which the contacts are resolved.
+\end{proposition}
+\begin{proof}
+Since $\vn_i^{\top}\vn_j=\delta_{ij}$, $\vn_i^{\top}\mathbf v^{+}=\vn_i^{\top}\mathbf v^{-}+\lambda_i/m$, so $w_i=(1+e_i)\vn_i^{\top}\mathbf v^{-}+\lambda_i/m$ depends on $\lambda_i$ alone. Each condition is a scalar linear complementarity problem $0\le\lambda_i\perp q_i+\lambda_i/m\ge0$ with $q_i=(1+e_i)\vn_i^{\top}\mathbf v^{-}$ and positive coefficient $1/m$, whose unique solution is $\lambda_i=\max(0,-mq_i)$. Substituting gives~\eqref{eq:reflect}. Sequential reflection about orthogonal normals changes only the corresponding component, so every ordering produces the same vector.
+\end{proof}
+\begin{remark}
+In the matrix form of the problem, the Delassus matrix $N^{\top}M^{-1}N$ equals $I/m$ because the columns of $N$ are orthonormal. For surfaces that are \emph{not} orthogonal it is non-diagonal, the contacts interact, and sequential resolution becomes order-dependent. The orthogonality of the court is what makes the frictionless corner a baseline rather than a research problem.
+\end{remark}
+
+\subsection{Settling}
+For a vertical drop from center height $h=z_0-r$ with constant $e<1$, the impact speed is $v_1=\sqrt{2gh}$, speed after $n$ bounces is $e^{n}v_1$, and the impact times are $T_n=\frac{v_1}{g}\bigl(1+2\sum_{k=1}^{n-1}e^{k}\bigr)$. The infinite sequence of ever-smaller bounces accumulates at $T_\infty=t_1\frac{1+e}{1-e}$ with $t_1=v_1/g$ (19\,$t_1$ for $e=0.9$). The solver therefore stops when the rebound speed falls below a rest threshold and reports the ball as settled.
+
+\subsection{Beyond the baseline: friction and spin}
+Model the ball as a rigid sphere with moment of inertia $\kappa mr^{2}$ ($\kappa\in[\tfrac25,\tfrac23]$ between a solid sphere and a thin shell; a hollow rubber ball is closer to the latter). At a contact with inward normal $\vn$ the contact point sits at $-r\vn$ from the center, with velocity $\mathbf u=\mathbf v-r\,\boldsymbol\omega\times\vn$. An impulse $\vJ=J_n\vn+\vJ_t$ changes the tangential contact velocity by $\Delta\mathbf u_t=\frac{1+1/\kappa}{m}\vJ_t$. With tangential restitution $e_t$, the sticking impulse is $\vJ_t^{\text{stick}}=-\frac{m\kappa}{1+\kappa}(1+e_t)\mathbf u_t^{-}$; if $\|\vJ_t^{\text{stick}}\|\le\mu J_n$ the contact sticks, otherwise it slips with $\vJ_t=-\mu J_n\,\mathbf u_t^{-}/\|\mathbf u_t^{-}\|$ (Garwin-type behavior~\cite{garwin,cross}).
+\begin{proposition}[Friction couples simultaneous contacts]\label{prop:fric}
+For two contacts $i\ne j$ with orthogonal normals, the impulse $\vJ_i=J_{n,i}\vn_i+\vJ_{t,i}$ changes the normal velocity of contact point $j$ by
+\begin{equation}
+\vn_j^{\top}\Delta\mathbf u_j=\tfrac1m\,\vn_j^{\top}\vJ_{t,i},
+\end{equation}
+which vanishes if and only if the friction impulse has no component along $\vn_j$.
+\end{proposition}
+\begin{proof}
+With $\mathbf r_i=-r\vn_i$ and $\Delta\boldsymbol\omega=I^{-1}(\mathbf r_i\times\vJ_i)$, $\Delta\mathbf u_j=\vJ_i/m+\Delta\boldsymbol\omega\times\mathbf r_j=\vJ_i/m+\frac{1}{\kappa m}(\vn_i\times\vJ_i)\times\vn_j$. The identity $(\mathbf a\times\mathbf b)\times\mathbf c=\mathbf b(\mathbf a\!\cdot\!\mathbf c)-\mathbf a(\mathbf b\!\cdot\!\mathbf c)$ and $\vn_i\!\cdot\!\vn_j=0$ give $(\vn_i\times\vJ_i)\times\vn_j=-\vn_i(\vJ_i\!\cdot\!\vn_j)$. Projecting onto $\vn_j$ and using $\vn_j\!\cdot\!\vn_i=0$ and $\vJ_i\!\cdot\!\vn_j=\vJ_{t,i}\!\cdot\!\vn_j$ gives the result.
+\end{proof}
+Consequently, with friction the corner problem is a coupled nonlinear complementarity problem in at most six unknowns ($|S|\le3$ normal and tangential impulses). Enumerating the stick/slip mode of each contact ($2^{|S|}$ combinations) keeps it cheap. We plan to implement it and cross-check it against an independent physics engine (Sec.~\ref{sec:sim}). Spin is not directly observable at our frame rate, so friction parameters ($e_t$, $\mu$, $\kappa$) will be identified indirectly from the change of tangential velocity versus incidence angle.
+
+\subsection{Model-fidelity budget: drag is the large effect}\label{sec:fidelity}
+Our first solver assumes no aerodynamic force (A3). A back-of-envelope check shows this is too optimistic. With quadratic drag $\mathbf F=-\tfrac12\rho C_dA\|\vv\|\vv$ and $k=\rho C_dA/(2m)$, a ball with $m=39.7$\,g (1.4\,oz), $r=2.86$\,cm, $\rho=1.2\,\mathrm{kg/m^3}$ and an \emph{assumed} smooth-sphere $C_d=0.47$ has $k=0.0183\,\mathrm{m^{-1}}$, a ballistic length $1/k=55$\,m, and a drag force about 12 times its weight at $80\mps$. Along a straight flight, $v(x)=v_0e^{-kx}$ and $x(t)=\ln(1+kv_0t)/k$. Over one court length ($L=12.19$\,m) the ball retains 80\,\% of its speed, and a drag-free prediction at the same elapsed time lags the true position by
+\begin{equation}
+\Delta=v_0t-\frac{\ln(1+kv_0t)}{k}\approx\tfrac12k(v_0t)^{2}\;\Rightarrow\;\Delta=1.18\,\text{m}\ \text{ for } v_0t=L,
+\end{equation}
+to first order independent of launch speed. The drag-free closed-form solver is therefore exact for its model and valuable as a verification oracle and fast baseline, but real-court predictions need a drag-aware integrator. With gravity in 3D no closed form exists, so we will use event-driven numerical integration with root-finding on the contact guard, verified by three limits: $C_d\to0$ must reproduce the closed-form solver; a gravity-free straight flight must match $x(t)=\ln(1+kv_0t)/k$; and energy must decrease monotonically. Table~\ref{tab:fidelity} ranks the remaining effects.
+
+\begin{table}[h]\centering
+\caption{Model-fidelity budget. Magnitudes marked $\dagger$ are estimates to be measured.}\label{tab:fidelity}
+\begin{tabular}{@{}p{0.19\textwidth}p{0.42\textwidth}p{0.29\textwidth}@{}}
+\toprule
+Effect & Size & Treatment \\\midrule
+Air drag & 1.2\,m along-track error per court length (above) & Drag-aware integrator; fit $C_d$ \\
+Speed-dependent $e$ & Prior $e\approx0.82$--$0.85$ from the ball rule at only $7.1\mps$ impact speed~\cite{usar}$^\dagger$ & Fit $e(v_n)$ per surface \\
+Friction and spin & Couples corner contacts (Prop.~\ref{prop:fric}) & Stick/slip impact model \\
+Magnus force & Scales with spin; unobserved$^\dagger$ & Process noise first; fit later \\
+Finite contact time & Assumed short vs.\ 10--17\,ms frame interval$^\dagger$ & Check with a high-fps clip \\
+Rolling shutter & Skews fast objects (ZED~2i~\cite{zed}) & Model row time offsets in simulation \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Uncertainty Propagation}
+\textbf{Calibration uncertainty (implemented).} The covariance $\Sigma$ of Sec.~\ref{sec:design} is tested for consistency in Sec.~\ref{sec:sim}.\par
+\textbf{Impact prediction (planned).} Let the contact guard be $h(\vx)=\vn^{\top}\vp-b$. Linearizing the impact time $\tau$ of a wall contact gives $\delta\tau=-(\delta p_a+\tau\,\delta v_a)/v_a(\tau)$ for a horizontal axis $a$, with $v_a$ constant in flight; the predicted impact point and post-impact velocity follow from the Jacobian of the flow plus the \emph{saltation matrix}~\cite{hiskens}
+\begin{equation}
+S=D_{\vx}\mathcal R+\frac{(f^{+}-D_{\vx}\mathcal R\,f^{-})\nabla h^{\top}}{\nabla h^{\top}f^{-}},\qquad \Sigma^{+}=S\,\Sigma^{-}S^{\top}+Q,
+\end{equation}
+where $f^{\pm}$ are the vector fields just after and before the impact and $\mathcal R$ is the reset map $\mathbf v\mapsto(I-(1+e)\vn\vn^{\top})\mathbf v$. Near a corner the guards are not transversal and the \emph{order} of two impacts is uncertain; by Proposition~\ref{prop:dec} the post-corner \emph{velocity} is nonetheless order-independent in the frictionless model, so its distribution stays unimodal even though the event sequence does not. Candidate filters are a hybrid EKF using $S$, an interacting-multiple-model filter~\cite{blom}, and a particle filter; they will be compared on simulated sequences by NEES consistency~\cite{barshalom} and interval coverage before any real data is touched.
+
+\section{Simulation and Verification}\label{sec:sim}
+\subsection{Layered strategy}
+Table~\ref{tab:layers} defines five layers, each answering a different question with a different source of truth. Simulation is deliberately layered because each layer is cheap to trust only for what it can know: a rendered image cannot validate physics, and an analytic simulator cannot validate image processing.
+
+\begin{table}[h]\centering
+\caption{Verification layers. Status as of this report.}\label{tab:layers}
+\begin{tabular}{@{}p{0.05\textwidth}p{0.26\textwidth}p{0.3\textwidth}p{0.27\textwidth}@{}}
+\toprule
+ & Verifies & Truth source & Status \\\midrule
+L0 & Algebra of the solver & Hand-derived answers & Done \\
+L1 & Solver vs.\ implementation & Independent brute-force integrator & Done \\
+L2 & Calibration, ray--plane geometry & Analytic sensor with known pose and noise & Pixels and depth noise done; ray-cast depth, rolling shutter planned \\
+L3 & Landmark picking, detection, image depth & Rendered scene (Blender), exact scene truth & Planned \\
+L4 & Friction/spin coupling & Independent physics engine & Planned \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results so far}
+\textbf{Solver (L0--L1; Fig.~\ref{fig:solver}).} Hand-derived cases (floor drop, front-wall shot, first ceiling crossing) agree to about $10^{-12}$ relative. The brute-force reference has first-order convergence (fitted slope $1.00$), confirming it is a trustworthy oracle. On an oblique shot with four contacts (front wall at 0.561\,s, right wall 0.581\,s, floor 0.788\,s, back wall 1.403\,s) the solver and the reference at $\Delta t=2\times10^{-5}$\,s differ by at most 0.23\,mm. Over ten bounces the solver's impact times match the closed-form series to $9\times10^{-16}$\,s, while the brute-force reference at $\Delta t=10^{-4}$\,s has drifted by 1.2\,ms. A three-plane vertex hit (front, left, floor) is grouped into one event and matches the reference. Mutation testing (deliberately breaking the solver) caught a wrong ceiling root and a wrong restitution factor, and exposed that the original suite missed a zero tie tolerance, which led to an added near-tie test.
+
+\begin{figure}[!tb]\centering
+\includegraphics[width=0.9\textwidth]{figures/solver_validation.pdf}
+\caption{Solver verification. (a)~An oblique shot: solver trajectory (line), brute-force samples (dots), wall contacts (squares), floor contact (triangle), start (circle). (b)~Disagreement between solver and brute force, with contact times in grey. (c)~Reference-simulator error versus time step. (d)~Impact-time error across ten bounces versus the closed-form series; zero errors are drawn at $10^{-17}$.}\label{fig:solver}
+\end{figure}
+
+\textbf{Calibration (L2; Fig.~\ref{fig:calib}).} In 300 simulated calibrations (illustrative 1080p intrinsics, 0.5\,px clicking noise, stereo depth noise $\sigma_Z=Z^2\sigma_d/(fB)$, 22 of 26 landmarks visible, four held out), the median camera-center error is 0.40\,cm for the pixel-based fit (95th percentile 0.93\,cm) versus 14.2\,cm for the depth-based fit (25.9\,cm). The hold-out reprojection error is 0.65\,px versus 2.07\,px (ratio 3.2). The reported covariance is statistically consistent: mean NEES 5.87 $\pm$ 0.39 (95\,\% interval) against the ideal 6. Mirrored labels, coplanar landmark sets, and a single 30\,cm landmark blunder are each detected by the guards. These numbers assume exact intrinsics, exact landmark coordinates, and an idealized depth-noise law, so they bound what real data can achieve rather than predict it.
+
+\begin{figure}[!tb]\centering
+\includegraphics[width=\textwidth]{figures/calibration_validation.pdf}
+\caption{Calibration verification in simulation. (a)~Depth error versus pixel-based in-plane error with range. (b)~Empirical CDF of camera-center error over 300 trials. (c)~NEES of the pixel-based covariance against the $\chi^2_6$ density.}\label{fig:calib}
+\end{figure}
+
+\subsection{Real-world parameters for the simulator}
+The simulator should use physical values, not convenient ones. Court: $6.096\times12.192\times6.096$\,m~\cite{usar}. Ball: 2.25\,in diameter ($r=2.86$\,cm) and about 1.4\,oz~\cite{usar}. Floor restitution prior: the ball rule (68--72\,in rebound from a 100\,in drop) implies $e\approx\sqrt{0.68\text{--}0.72}=0.82$--$0.85$, but only at a $7.1\mps$ impact speed and 70--74$^\circ$F; we must measure $e(v_n)$ on our surfaces. Drag: $C_d=0.47$ (assumed smooth sphere, to be fitted), $\rho=1.2\,\mathrm{kg/m^3}$. Inertia factor $\kappa\in[\tfrac25,\tfrac23]$ and friction $\mu$ are unknown and fitted from oblique impacts. Camera: 120\,mm baseline, rolling shutter, 60\,fps at 720p~\cite{zed}.
+
+\section{Real-Court Validation Plan}\label{sec:real}
+\subsection{Protocol}
+One court visit (about three hours, two people) collects: (i) court measurements, each repeated three times with a laser meter, including diagonals for squareness and every back-wall feature; (ii) 12 natural landmarks (corners, line-wall junctions) and 14 tape crosses at \emph{measured} positions, spread over the front wall, floor, and side walls, with four chosen in advance as hold-outs; (iii) static recordings of the fixed camera at its final pose, plus an independent laser measurement of the camera position; (iv) a range sweep of the front wall at 2, 4, \dots, 12\,m to measure real depth noise; and (v) ball experiments: floor drops from measured heights for $e=\sqrt{h_1/h_0}$, wall shots, and corner shots with a chalk-dusted ball whose marks give \emph{independent} impact positions measured by tape.
+
+\subsection{Pre-registered hypotheses}
+Table~\ref{tab:hyp} fixes the claims, measurements, and thresholds \emph{before} data collection. Thresholds are proposals to be confirmed with the advisor.
+
+\begin{table}[h]\centering
+\caption{Hypotheses for the real court. $^{\ast}$Chalk-mark impact positions are independent ground truth.}\label{tab:hyp}
+\begin{tabular}{@{}p{0.05\textwidth}p{0.27\textwidth}p{0.37\textwidth}p{0.21\textwidth}@{}}
+\toprule
+ & Hypothesis & Accept if & If rejected \\\midrule
+H1 & Pixel-based calibration is accurate & Hold-out reprojection RMS $\le2$\,px; camera-center $1\sigma\le2$\,cm & Audit landmark measurements and intrinsics \\
+H2 & Pixels locate the camera better than depth & Median hold-out error ratio (depth/pixels) $\ge2$ (simulation: 3.2) & Fuse both with weights \\
+H3 & Depth noise follows the $Z^2$ law & Empirical $\sigma_Z(Z)$ within a factor of 2 over 2--12\,m & Fit the measured law \\
+H4 & Drag explains long-flight error & Drag-free error $\approx\tfrac12kL^2$; drag model cuts error $\ge3\times$ and median first-impact error $\le5$\,cm for flights $\le8$\,m$^{\ast}$ & Refit $C_d$; re-check pose \\
+H5 & Friction/spin matters at corners & On $\ge20$ corner shots, the friction model lowers post-corner direction error vs.\ the frictionless baseline (paired test, $p<0.05$) & Report frictionless baseline as adequate \\
+H6 & Predicted uncertainty is calibrated & 95\,\% impact ellipses cover $\ge90$\,\% of marks$^{\ast}$ ($n\ge30$) & Revise noise models \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Revision protocol}
+A rejected hypothesis triggers a documented revision: update Table~\ref{tab:assump}, change the model, re-run the full verification suite, and re-validate on \emph{held-out} sessions. To avoid tuning on the test set, recorded sessions are split into a tuning set and a test set before any fitting, and H4--H6 are evaluated only on the test set. A negative result (for example, H5 rejected) is reported as a finding, not hidden.
+
+\subsection{Decisions needed from the advisor}\label{sec:decisions}
+Defaults let work proceed, but six choices shape the first paper and need confirmation (Table~\ref{tab:dec}).
+\begin{table}[!htb]\centering
+\caption{Open decisions and the default followed until they are settled.}\label{tab:dec}
+\begin{tabular}{@{}p{0.2\textwidth}p{0.45\textwidth}p{0.28\textwidth}@{}}\toprule
+Decision & Options & Current default \\\midrule
+D1 Corner scope & Frictionless baseline (Prop.~\ref{prop:dec}) vs.\ friction/spin coupling (Prop.~\ref{prop:fric}) & Baseline; friction tested as H5 \\
+D2 Ground truth & Sparse chalk-mark impacts vs.\ dense 3D (second camera) & Sparse chalk marks \\
+D3 Estimator & Hybrid EKF with saltation matrix, IMM, or particle filter & Compare all three in simulation \\
+D4 Cameras & One fixed ZED 2i vs.\ a second view & One camera \\
+D5 Headline claim & Calibrated impact uncertainty vs.\ exact multi-surface prediction & Calibrated uncertainty (H6) \\
+D6 Thresholds & Accept/reject criteria of Table~\ref{tab:hyp} & As proposed \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Risks, Release, and Timeline}\label{sec:release}
+\textbf{Risks.} Simulation cannot reproduce real ZED depth on plain white walls; the range sweep supplies the real noise law. Spin is unobserved, so friction parameters may be weakly identifiable. Access to the court for tape, mounting, and recording people may delay the visit; natural landmarks make recalibration cheap if the camera is bumped. The estimator and friction model are planned, not built, and simulation layers L3--L4 must not consume the core schedule.\par
+\textbf{Release.} The repository will be public under a permissive license with continuous-integration tests, DOI-archived tagged releases, fixed seeds, and a script that regenerates every figure and number here. Templates and the synthetic generator are released at once; real recordings follow institutional clearance for video of people.\par
+\textbf{Timeline.} \emph{Next two weeks:} court visit and real-data calibration (H1--H3). \emph{Months 2--3:} drag-aware integrator and drop/wall-shot validation (H4). \emph{Months 3--5:} friction/spin impact model and corner shots (H5); estimator and uncertainty calibration (H6); Blender layer. \emph{Months 5--7:} interception planning in simulation, consolidated evaluation, and paper writing.
+
+\section{Conclusion}
+Under the stated model the corner is a solved baseline (Prop.~\ref{prop:dec}); the real physics lives in drag, friction, and spin, which this report quantifies and schedules. The simulation evidence shows the machinery is implemented correctly; whether the model is \emph{right} is what the court will decide.
+
+\begin{thebibliography}{99}\small
+\bibitem{singh} Singh, Gottumukkala, Maida, Barhorst, and Gopu. Physics-guided fusion for robust 3D tracking of fast moving racquetball. Manuscript under review.
+\bibitem{oberkampf} W.~L. Oberkampf and C.~J. Roy. \emph{Verification and Validation in Scientific Computing}. Cambridge Univ.\ Press, 2010.
+\bibitem{usar} USA Racquetball. Official Rules of Racquetball, Rule 2: Courts and Equipment. \url{usaracquetball.com/play/rules/2-courts-and-equipment}.
+\bibitem{zed} Stereolabs. ZED 2i datasheet.
+\bibitem{rozumnyi} D.~Rozumnyi, J.~Kotera, F.~\v{S}roubek, L.~Novotn\'y, and J.~Matas. The world of fast moving objects. CVPR, 2017.
+\bibitem{ha} D.~Ha and J.~Schmidhuber. World models. arXiv:1803.10122, 2018.
+\bibitem{mulling} K.~M\"ulling, J.~Kober, O.~Kroemer, and J.~Peters. Learning to select and generalize striking movements in robot table tennis. \emph{Int.\ J.\ Robotics Research}, 32(3):263--279, 2013.
+\bibitem{dambrosio} D.~B. D'Ambrosio et al. Achieving human level competitive robot table tennis. arXiv:2408.03906, 2024.
+\bibitem{stronge} W.~J. Stronge. \emph{Impact Mechanics}. Cambridge Univ.\ Press, 2000.
+\bibitem{stewart} D.~E. Stewart. Rigid-body dynamics with friction and impact. \emph{SIAM Review}, 42(1):3--39, 2000.
+\bibitem{stewarttrinkle} D.~Stewart and J.~C. Trinkle. An implicit time-stepping scheme for rigid body dynamics with inelastic collisions and Coulomb friction. \emph{Int.\ J.\ Numer.\ Methods Eng.}, 39(15):2673--2691, 1996.
+\bibitem{garwin} R.~L. Garwin. Kinematics of an ultraelastic rough ball. \emph{Am.\ J.\ Phys.}, 37(1):88--92, 1969.
+\bibitem{cross} R.~Cross. The bounce of a ball. \emph{Am.\ J.\ Phys.}, 67(3):222--227, 1999.
+\bibitem{hz} R.~Hartley and A.~Zisserman. \emph{Multiple View Geometry in Computer Vision}, 2nd ed. Cambridge Univ.\ Press, 2004.
+\bibitem{kabsch} W.~Kabsch. A solution for the best rotation to relate two sets of vectors. \emph{Acta Cryst.\ A}, 32(5):922--923, 1976.
+\bibitem{umeyama} S.~Umeyama. Least-squares estimation of transformation parameters between two point patterns. \emph{IEEE TPAMI}, 13(4):376--380, 1991.
+\bibitem{marquardt} D.~W. Marquardt. An algorithm for least-squares estimation of nonlinear parameters. \emph{J.\ SIAM}, 11(2):431--441, 1963.
+\bibitem{chirality} R.~I. Hartley. Chirality. \emph{Int.\ J.\ Computer Vision}, 26(1):41--61, 1998.
+\bibitem{barshalom} Y.~Bar-Shalom, X.~R. Li, and T.~Kirubarajan. \emph{Estimation with Applications to Tracking and Navigation}. Wiley, 2001.
+\bibitem{hiskens} I.~A. Hiskens and M.~A. Pai. Trajectory sensitivity analysis of hybrid systems. \emph{IEEE Trans.\ Circuits Syst.\ I}, 47(2):204--220, 2000.
+\bibitem{blom} H.~A.~P. Blom and Y.~Bar-Shalom. The interacting multiple model algorithm for systems with Markovian switching coefficients. \emph{IEEE Trans.\ Automatic Control}, 33(8):780--783, 1988.
+\end{thebibliography}
+\end{document}
