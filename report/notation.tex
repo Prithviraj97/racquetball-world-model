@@ -1,0 +1,96 @@
+\subsection*{Court geometry and the observation}
+{\small
+\noindent\begin{tabular}{@{}p{.255\linewidth}@{\hspace{.025\linewidth}}p{.72\linewidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning and units}\\
+\midrule
+$x,y,z$ & Court coordinates. From the front-left floor corner, $x$ runs right, $y$ runs toward the back wall, and $z$ runs upward (m).\\[3pt]
+$W,L,H$ & Interior width, length and height (m). The Blender court uses $6.10$, $12.19$ and $6.10$ m, respectively.\\[3pt]
+$\mathcal C,\ B_r$ & Physical court volume and the smaller box of admissible ball-center positions. Each face moves inward by one radius to form $B_r$.\\[3pt]
+$r,\ m$ & Ball radius (0.0286 m) and mass (0.0397 kg) in the model.\\[3pt]
+$\mathbf p(t),\ \mathbf v(t)$ & Center position (m) and translational velocity (m/s) at time $t$.\\[3pt]
+$\mathbf x$ & Six-component state obtained by stacking position and velocity.\\[3pt]
+$i,j,\ S$ & Face indices and the set of faces involved in one contact event.\\[3pt]
+$\mathbf n_i,\ c_i$ & Inward unit normal and signed plane offset (m). On face $i$, every point satisfies $\mathbf n_i^\top\mathbf p=c_i$.\\[3pt]
+$d_i(\mathbf p)$ & Signed distance from the center to the physical plane (m). Center-to-wall clearance beyond the radius is $d_i(\mathbf p)-r$.\\[3pt]
+$t_k,\ (u_k,v_k)$ & Camera timestamp (s) and horizontal and vertical image coordinates of the observed center (px).\\[3pt]
+$t_*,\ \mathbf p_*$ & Impact time (s) and center position at that instant (m).\\[3pt]
+$\mathbf q_i$ & Physical contact point on face $i$ (m). From the center, move one radius opposite the inward normal.\\[3pt]
+\bottomrule
+\end{tabular}\par}
+\medskip
+\noindent At the front wall, $\mathbf n_i=(0,1,0)$ and $c_i=0$. A center at $(x,r,z)$ touches the wall at $(x,0,z)$. At the front-wall/floor corner the same center can give two different surface marks.
+
+\clearpage
+\subsection*{Camera geometry and registration}
+{\small
+\noindent\begin{tabular}{@{}p{.255\linewidth}@{\hspace{.025\linewidth}}p{.72\linewidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning and units}\\
+\midrule
+$(X,Y,Z),\ \mathbf X_c,\ \mathbf X_w$ & Cartesian point in camera coordinates and its camera- and court-frame representations (m). Camera axes point right, down and forward. $Z$ is depth along the optical axis.\\[3pt]
+$u,v,\ \tilde{\mathbf u}$ & Pixel column and row (px), and their homogeneous form $(u,v,1)^\top$.\\[3pt]
+$f_x,f_y,\ f,\ c_x,c_y$ & Horizontal and vertical focal lengths, the focal length in a scalar example, and the principal-point coordinates (px).\\[3pt]
+$K,\ \pi(\cdot)$ & Camera intrinsic matrix and projection function. $K^{-1}\tilde{\mathbf u}$ gives a ray direction in camera axes.\\[3pt]
+$R_{wc},\ R_{cw}$ & Camera-to-court and court-to-camera rotations. Read the subscripts as destination then source. One is the transpose of the other.\\[3pt]
+$\mathbf C,\ \mathbf t_{wc},\ t_{cw}$ & $\mathbf C=\mathbf t_{wc}$ is the camera center in court coordinates (m). $t_{cw}$ is the translation in the inverse map, $-R_{cw}\mathbf C$ (m).\\[3pt]
+$\hat{\mathbf d},\ \lambda$ & Unit viewing direction in court coordinates and distance along the ray (m). $\mathbf C+\lambda\hat{\mathbf d}$ is a 3D point.\\[3pt]
+$B,\ d$ & Stereo baseline (m) and horizontal disparity between corresponding pixels (px). Depth follows $Z=fB/d$.\\[3pt]
+$\sigma_{\rm px},\ \sigma_d,\ \sigma_Z$ & Standard deviations of a pixel coordinate (px), disparity (px) and axial depth (m).\\[3pt]
+$\mathbf w_k,\ \mathbf u_k,\ \mathbf a_k$ & For landmark $k$, its surveyed court position (m), observed pixel (px) and depth-derived camera position (m).\\[3pt]
+$J,\ \hat\sigma^2$ & Jacobian of the stacked pixel residuals with respect to pose parameters and estimated residual variance (px$^2$).\\[3pt]
+$H,\ U\Sigma V^\top$ & In the rigid fit, $H$ is the matrix of centered landmark cross-products. $U,V$ give singular directions and diagonal $\Sigma$ gives singular values.\\[3pt]
+$\bar{\mathbf a},\ \bar{\mathbf w}$ & Mean camera and court landmark positions (m). $\det$ is determinant and $\mathrm{diag}$ builds a diagonal matrix.\\[3pt]
+\bottomrule
+\end{tabular}\par}
+\medskip
+\noindent A pixel tells us a direction. Stereo depth or a known contact face supplies the additional constraint that places the center along that ray. $\lambda$ measures distance along the ray, while $Z$ measures its forward component.
+
+\clearpage
+\subsection*{Free flight, rebounds and the two proofs}
+{\small
+\noindent\begin{tabular}{@{}p{.255\linewidth}@{\hspace{.025\linewidth}}p{.72\linewidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning and units}\\
+\midrule
+$\mathbf p_0,\mathbf v_0,\mathbf g,\ g$ & Position and velocity at the start of an arc. Gravity is $\mathbf g=(0,0,-g)$, with $g=9.81$ m/s$^2$.\\[3pt]
+$a,b,s,\ z^\ast$ & In the crossing test, $a$ selects an axis, $b$ is its inset bound (m), and $s=\pm1$ is the approach sign. $z^\ast$ is the tested floor or ceiling height for the center.\\[3pt]
+$t_i,t^\ast,\varepsilon$ & Candidate time to face $i$, earliest such time on the current arc and tie tolerance (s). Faces within $\varepsilon$ are grouped.\\[3pt]
+$\mathbf v^-,\mathbf v^+,\ e_i$ & Center velocities just before and after impact (m/s). $e_i$ is the ratio of outgoing to incoming normal speed at an approaching face.\\[3pt]
+$\lambda_i,\ w_i,\ q_i$ & Normal impulse (N\,s), restitution residual (m/s) and its free term $(1+e_i)\mathbf n_i^\top\mathbf v^-$ (m/s). Scalar $q_i$ appears only in the proof.\\[3pt]
+$\perp,\ \delta_{ij}$ & Complementarity: $\lambda_i,w_i\ge0$ and $\lambda_iw_i=0$. The Kronecker delta is one for $i=j$ and zero otherwise.\\[3pt]
+$a,b\ \text{(corner example)}$ & Positive magnitudes of the incoming front-wall and floor velocity components (m/s).\\[3pt]
+$h,\ t_1,\ w,\ T_\infty$ & Drop distance above the inset floor (m), first impact time (s), incoming vertical speed magnitude (m/s) and limiting time of repeated rebounds (s). In $e^k$, $k$ counts rebounds.\\[3pt]
+$I,\ \kappa,\ \boldsymbol\omega$ & Moment of inertia (kg\,m$^2$), dimensionless inertia factor in $I=\kappa mr^2$, and angular velocity (rad/s).\\[3pt]
+$\mathbf u,\ \mathbf u_t,\ \mathbf u_j$ & Material-point velocity at contact, its tangential component, and the contact velocity at face $j$ (m/s).\\[3pt]
+$\mathbf J,\ J_n,\ \mathbf J_t$ & Total impulse, scalar normal component and tangential impulse vector (N\,s). A face index identifies which impulse is applied.\\[3pt]
+$\mathbf J_t^{\rm stick},\ \mu,\ e_t$ & Impulse needed to stop slip (N\,s), friction coefficient and tangential restitution coefficient. The latter two are dimensionless.\\[3pt]
+\bottomrule
+\end{tabular}\par}
+\medskip
+\noindent In Proposition 1, $\mathbf n_i^\top\mathbf v^-$ is negative when the ball approaches face $i$. In Proposition 2, a tangential impulse at one face can point along the neighboring face's normal. That component changes the approach speed there.
+
+\clearpage
+\subsection*{Drag, uncertainty and mathematical operators}
+{\small
+\noindent\begin{tabular}{@{}p{.255\linewidth}@{\hspace{.025\linewidth}}p{.72\linewidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning and units}\\
+\midrule
+$h_{\rm drop},\ h_{\rm rebound}$ & Fall and rebound height changes of the ball center (m), used to estimate $e$ from a drop.\\[3pt]
+$A,\ \rho,\ C_d,\ k$ & Ball cross-sectional area (m$^2$), air density (kg/m$^3$), dimensionless drag coefficient and drag constant $\rho C_dA/(2m)$ (m$^{-1}$).\\[3pt]
+$x(t),\ v(t),\ v_0,\ \dot v$ & In the one-dimensional drag calculation, distance along the flight (m), speed and initial speed (m/s), and acceleration (m/s$^2$).\\[3pt]
+$\Delta,\ O(k^2L^3)$ & Drag-free lead at equal elapsed time (m) and the order of the omitted distance terms in the small-$kL$ expansion.\\[3pt]
+$h(\mathbf x),\ \nabla h$ & Contact guard $d_i(\mathbf p)-r$ (m) and its gradient with respect to the six-component state. The guard reaches zero at contact.\\[3pt]
+$\tau,\ \delta p_a,\ \delta v_a,\ \delta\tau$ & Time to impact (s), small changes in initial axis position (m) and velocity (m/s), and resulting first-order timing change (s).\\[3pt]
+$f^-,\ f^+,\ \mathcal R$ & State time derivatives just before and after impact, and the reset map sending the incoming state to the outgoing state.\\[3pt]
+$\Xi,\ D\mathcal R$ & Saltation matrix and reset Jacobian. $\Xi$ includes the effect of a perturbed trajectory hitting the wall earlier or later.\\[3pt]
+$G_*,\ DG_*,\ P$ & First-contact center map, its $3\times6$ Jacobian, and the $6\times6$ state covariance. $DG_*P DG_*^\top$ is a position covariance (m$^2$) on a fixed first-face branch.\\[3pt]
+$\chi^2_6,\ \mathrm{NEES}$ & Chi-square reference distribution with six degrees of freedom and normalized estimation error squared. NEES measures estimation error relative to reported covariance.\\[3pt]
+$(\cdot)^\top,\ \|\cdot\|,\ \times$ & Transpose, Euclidean length and vector cross product. For a unit normal, $\mathbf n^\top\mathbf v$ extracts signed normal speed.\\[3pt]
+$D,\ \delta,\ \Delta$ & $D$ denotes a derivative matrix, $\delta$ a small perturbation and $\Delta$ a change. In the drag example $\Delta$ names one particular distance.\\[3pt]
+\bottomrule
+\end{tabular}\par}
+\medskip
+\noindent The state covariance $P$ mixes position and velocity units. Mapping it through $DG_*$ converts small state errors into errors in the predicted contact center. The resulting ellipse describes uncertainty on the assumed face.
+
