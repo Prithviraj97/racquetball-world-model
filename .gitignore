@@ -10,7 +10,8 @@ venv/
 .DS_Store
 sim_out/
 demo_out/
-report_final/
+racquetball-world-model/report_final/
+racquetball-world-model/report/
 rwm_update_*/
 report/*.aux
 report/*.log
