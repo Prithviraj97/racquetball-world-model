@@ -8,16 +8,19 @@ dist/
 venv/
 /data/
 .DS_Store
+
+# generated output
 sim_out/
 demo_out/
-racquetball-world-model/report_final/
-racquetball-world-model/report/
-rwm_update_*/
-report/*.aux
-report/*.log
-report/*.out
-report/*.fls
-report/*.fdb_latexmk
-report/*.synctex.gz
-*.zip
+MJMODEL.TXT
+
+# reports, papers and result files stay private
+report/
+report_final/
+/report.pdf
+/report.tex
+docs/sim_results/
 *.docx
+*.pdf
+*.zip
+rwm_update_*/
