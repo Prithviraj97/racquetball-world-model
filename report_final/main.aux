@@ -1,0 +1,112 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{singh}
+\citation{bytetrack}
+\citation{rozumnyi,tracknet}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Where our previous work stops.}{1}{section*.1}\protected@file@percent }
+\citation{ha,dreamer}
+\citation{rozumnyi}
+\citation{tracknet}
+\citation{mulling,dambrosio}
+\citation{stronge}
+\citation{stewart}
+\citation{garwin,cross}
+\citation{hiskens}
+\citation{blom,barshalom}
+\citation{hz,kabsch,umeyama,marquardt,chirality}
+\citation{mujoco}
+\citation{usar}
+\citation{usar}
+\citation{usar}
+\citation{zed}
+\@writefile{toc}{\contentsline {paragraph}{From a tracker to a world model.}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Contributions.}{2}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Problem Setup and Assumptions}{2}{section.3}\protected@file@percent }
+\newlabel{sec:setup}{{3}{2}{Problem Setup and Assumptions}{section.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Court-Grounded World Model}{2}{section.4}\protected@file@percent }
+\newlabel{sec:model}{{4}{2}{Court-Grounded World Model}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Court frame and contact geometry}{2}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Assumptions. ``Test'' names the real-court measurement or check that can falsify each one.}}{3}{table.caption.4}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:assump}{{1}{3}{Assumptions. ``Test'' names the real-court measurement or check that can falsify each one}{table.caption.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces System diagram. Green blocks are implemented and verified in simulation; dashed orange blocks are planned. Figure generated using Gemini Nano Banana with detailed prompting.}}{3}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:court}{{1}{3}{System diagram. Green blocks are implemented and verified in simulation; dashed orange blocks are planned. Figure generated using Gemini Nano Banana with detailed prompting}{figure.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Camera model, impacts from a single pixel, and calibration}{3}{subsection.4.2}\protected@file@percent }
+\citation{hz}
+\citation{marquardt}
+\citation{kabsch,umeyama}
+\citation{chirality}
+\@writefile{toc}{\contentsline {paragraph}{Impact without depth.}{4}{section*.6}\protected@file@percent }
+\newlabel{eq:ray}{{1}{4}{Impact without depth}{equation.4.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Calibration.}{4}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}3D Collision Dynamics}{4}{section.5}\protected@file@percent }
+\newlabel{sec:dyn}{{5}{4}{3D Collision Dynamics}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Free flight and exact event times}{4}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Impact law and multi-surface contact}{4}{subsection.5.2}\protected@file@percent }
+\newlabel{prop:dec}{{1}{4}{Decoupling}{proposition.1}{}}
+\newlabel{eq:reset}{{4}{4}{Decoupling}{equation.5.4}{}}
+\citation{garwin,cross}
+\citation{zed}
+\citation{hiskens}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Beyond the baseline: friction and spin}{5}{subsection.5.3}\protected@file@percent }
+\newlabel{prop:fric}{{2}{5}{Friction couples simultaneous contacts}{proposition.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Model-fidelity budget}{5}{subsection.5.4}\protected@file@percent }
+\newlabel{sec:drag}{{5.4}{5}{Model-fidelity budget}{subsection.5.4}{}}
+\citation{blom,barshalom}
+\citation{oberkampf}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Model-fidelity budget. Values marked $^\dagger $ are estimates to be measured.}}{6}{table.caption.8}\protected@file@percent }
+\newlabel{tab:budget}{{2}{6}{Model-fidelity budget. Values marked $^\dagger $ are estimates to be measured}{table.caption.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}State Estimation Through Impacts}{6}{section.6}\protected@file@percent }
+\newlabel{sec:est}{{6}{6}{State Estimation Through Impacts}{section.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Layered Simulation and Verification}{6}{section.7}\protected@file@percent }
+\newlabel{sec:sim}{{7}{6}{Layered Simulation and Verification}{section.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{L0--L2: solver and calibration.}{6}{section*.9}\protected@file@percent }
+\citation{mujoco}
+\@writefile{toc}{\contentsline {paragraph}{L3: a rendered ZED 2i in Blender.}{7}{section*.10}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces (a) Our court model seen by the simulated ZED 2i (left camera). Magenta crosses are calibration landmarks. (b) MuJoCo rally at the moment the racquet meets the ball. (c) Racquet model: strung oval head ($28\times 23$\,cm), frame and handle, 56\,cm overall.}}{7}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:views}{{2}{7}{(a) Our court model seen by the simulated ZED 2i (left camera). Magenta crosses are calibration landmarks. (b) MuJoCo rally at the moment the racquet meets the ball. (c) Racquet model: strung oval head ($28\times 23$\,cm), frame and handle, 56\,cm overall}{figure.caption.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Rendered-data results (simulation only). (a) ZED view with the court model projected on top (yellow) and detected ball tracks. (b) Ball 3D center error versus range with exact depth. (c) First-impact position error versus frames observed: batch fit (solid) and EKF (dashed).}}{7}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:results}{{3}{7}{Rendered-data results (simulation only). (a) ZED view with the court model projected on top (yellow) and detected ball tracks. (b) Ball 3D center error versus range with exact depth. (c) First-impact position error versus frames observed: batch fit (solid) and EKF (dashed)}{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {paragraph}{L4: independent physics in MuJoCo.}{7}{section*.13}\protected@file@percent }
+\citation{locomujoco}
+\@writefile{toc}{\contentsline {paragraph}{Closing the loop with a racquet.}{8}{section*.14}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Closed loop in MuJoCo (simulation only, drag on, 40 shots per row). ``True state'': the planner gets the exact ball state; ``EKF'': simulated ZED with assumed noise.}}{8}{table.caption.15}\protected@file@percent }
+\newlabel{tab:loop}{{3}{8}{Closed loop in MuJoCo (simulation only, drag on, 40 shots per row). ``True state'': the planner gets the exact ball state; ``EKF'': simulated ZED with assumed noise}{table.caption.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Limitations}{8}{section.8}\protected@file@percent }
+\newlabel{sec:limits}{{8}{8}{Limitations}{section.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Next Steps: Toward a Robot That Plays}{8}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Real-court validation.}{8}{section*.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Physics and estimation.}{8}{section*.17}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{From a racquet to a robot.}{8}{section*.18}\protected@file@percent }
+\bibcite{singh}{{1}{}{{}}{{}}}
+\bibcite{bytetrack}{{2}{}{{}}{{}}}
+\bibcite{rozumnyi}{{3}{}{{}}{{}}}
+\bibcite{tracknet}{{4}{}{{}}{{}}}
+\bibcite{ha}{{5}{}{{}}{{}}}
+\bibcite{dreamer}{{6}{}{{}}{{}}}
+\bibcite{mulling}{{7}{}{{}}{{}}}
+\bibcite{dambrosio}{{8}{}{{}}{{}}}
+\bibcite{stronge}{{9}{}{{}}{{}}}
+\bibcite{stewart}{{10}{}{{}}{{}}}
+\bibcite{garwin}{{11}{}{{}}{{}}}
+\bibcite{cross}{{12}{}{{}}{{}}}
+\bibcite{hiskens}{{13}{}{{}}{{}}}
+\bibcite{blom}{{14}{}{{}}{{}}}
+\bibcite{barshalom}{{15}{}{{}}{{}}}
+\bibcite{hz}{{16}{}{{}}{{}}}
+\bibcite{kabsch}{{17}{}{{}}{{}}}
+\bibcite{umeyama}{{18}{}{{}}{{}}}
+\bibcite{marquardt}{{19}{}{{}}{{}}}
+\bibcite{chirality}{{20}{}{{}}{{}}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Conclusion}{9}{section.10}\protected@file@percent }
+\bibcite{mujoco}{{21}{}{{}}{{}}}
+\bibcite{oberkampf}{{22}{}{{}}{{}}}
+\bibcite{usar}{{23}{}{{}}{{}}}
+\bibcite{zed}{{24}{}{{}}{{}}}
+\bibcite{locomujoco}{{25}{}{{}}{{}}}
+\providecommand\NAT@force@numbers{}\NAT@force@numbers
+\gdef \@abspage@last{10}

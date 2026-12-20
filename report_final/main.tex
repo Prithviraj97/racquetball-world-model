@@ -1,0 +1,226 @@
+\documentclass[11pt]{article}
+\usepackage[preprint]{tmlr}
+\setcitestyle{numbers,square,citesep={,}}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,caption,enumitem,microtype,xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\captionsetup{labelfont=bf,skip=4pt,font=small}
+\setlist{leftmargin=1.4em,itemsep=1pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\parskip}{3.5pt plus 1pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+\newcommand{\vp}{\mathbf{p}}
+\newcommand{\vv}{\mathbf{v}}
+\newcommand{\vn}{\mathbf{n}}
+\newcommand{\vg}{\mathbf{g}}
+\newcommand{\vx}{\mathbf{x}}
+\newcommand{\mps}{\ensuremath{\,\mathrm{m/s}}}
+
+\title{Toward a Racquetball-Playing Robot: A Court-Grounded World Model with Exact Multi-Surface Impact Prediction, Verified in Layered Simulation}
+\author{\name Prithvi Raj Singh \email prithvi.singh1@louisiana.edu\\
+\addr University of Louisiana at Lafayette\\
+\addr CSCE 629 final report (Instructor: Anthony Maida) \quad December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A racquetball travels at up to 80\mps{} inside a closed court with six reflecting surfaces, so a camera at 60 frames per second sees it for only a few frames between impacts, and most impacts happen between frames. Our earlier tracker followed the ball well but could not say where or when it would next meet a wall, which is the question a robot has to answer. This report describes the world model we built to answer it: an explicit court geometry, a camera calibrated to that geometry, an exact event-driven predictor of wall, floor, ceiling and corner impacts, and an extended Kalman filter that carries uncertainty through impacts. We show that frictionless corner impacts in an orthogonal court reduce to independent wall reflections, show where friction and spin break this, and quantify the largest unmodeled effect (air drag, about 1.2\,m of along-track error per court length). Every component is verified in a layered simulation: independent-implementation checks, a rendered ZED 2i camera in Blender, and independent physics in MuJoCo, closed by a racquet that intercepts and returns simulated shots. Nothing here is yet validated on a real court; we state each assumption and the measurement that will test it.
+\end{abstract}
+
+\section{Introduction}
+Racquetball is a hard test for robot perception. The ball is 5.7\,cm across and reaches about 80\mps{} (180\,mph); at 60 frames per second it moves 1.3\,m between frames, and corner shots touch two or three surfaces almost at once. A robot that wants to return the ball has to predict the time, place and velocity of contacts it will not observe directly, and know how far to trust that prediction.
+
+\paragraph{Where our previous work stops.} Our earlier system \cite{singh} combined YOLOv8 detection, ZED 2i stereo depth and a kinematic tracker with gravity and restitution, fused adaptively. On 12 sequences (about 80{,}000 frames, 2--12\,m range) it reduced average displacement error by 63--90\,\% against general multi-object trackers such as ByteTrack \cite{bytetrack}. A critical reading of that work identified three limits that this report addresses:
+\begin{itemize}
+\item \textbf{No model of the room.} Collisions were image-plane thresholds and positions mixed pixels with depth in a camera-centered frame, so the system could follow the ball but not predict which wall it would hit next.
+\item \textbf{Heuristic fusion.} Hand-tuned weights gave no uncertainty, and the error metric mixed pixels and millimeters without a documented 3D ground truth.
+\item \textbf{Simplified physics and evaluation.} No drag or spin, no ablations, pedestrian-tracker baselines rather than fast-moving-object methods \cite{rozumnyi,tracknet}, and no robot in the loop.
+\end{itemize}
+
+\paragraph{From a tracker to a world model.} A world model predicts how the environment will evolve and can be queried by a planner \cite{ha,dreamer}. Ours is structured rather than learned: the court is a known rigid box, so its geometry and impact laws are written down, the camera is calibrated to it, and learning is reserved for what physics leaves open. The long-term goal is a robot that plays real racquetball, first with model-based planning and later with reinforcement learning, for which an explicit predictor can supply the targets.
+
+\paragraph{Contributions.} (1) A court-frame world model with calibrated camera (Sec.~\ref{sec:model}). (2) An exact event-driven impact predictor, why corner contacts reduce to independent wall reflections without friction and how friction couples them, and a fidelity budget (Sec.~\ref{sec:dyn}). (3) An EKF whose process model contains the impacts and that predicts the next impact with a covariance (Sec.~\ref{sec:est}). (4) Layered verification with a rendered ZED 2i and independent MuJoCo physics, closed by a racquet that returns shots (Sec.~\ref{sec:sim}). (5) Every assumption paired with the measurement that will test it (Secs.~\ref{sec:setup},~\ref{sec:limits}).
+
+\section{Related Work}
+Fast, small, blurred objects are a known weak point of trackers \cite{rozumnyi}; TrackNet locates sports balls in images \cite{tracknet} but does not predict motion through impacts. Table-tennis robots \cite{mulling,dambrosio} handle one bounce on a table; a racquetball court has six surfaces and corners. Impact mechanics, restitution and Coulomb friction are treated in \cite{stronge}, multi-contact impact as a complementarity problem in \cite{stewart}, and the spin and slip of a bouncing ball in \cite{garwin,cross}. For estimation through impacts we draw on saltation matrices for hybrid systems \cite{hiskens} and on multiple-model filters \cite{blom,barshalom}. Calibration uses standard tools \cite{hz,kabsch,umeyama,marquardt,chirality}, and MuJoCo \cite{mujoco} provides independent physics. We assemble these tools into one verified model of this court; we do not claim new estimators.
+
+\section{Problem Setup and Assumptions}\label{sec:setup}
+A ball of radius $r$ and mass $m$ moves in a court $\mathcal C=[0,W]\times[0,L]\times[0,H]$ observed by one fixed stereo camera. The goal is to estimate the ball state $\vx=(\vp,\vv)$ and to predict the time, position and velocity of its next contacts, with calibrated uncertainty. Table~\ref{tab:assump} lists the assumptions and how each will be tested; \emph{assumed} values sit in one configuration file and will be replaced by measurements.
+
+\begin{table}[!htb]\centering\footnotesize
+\caption{Assumptions. ``Test'' names the real-court measurement or check that can falsify each one.}\label{tab:assump}
+\begin{tabular}{@{}p{0.035\textwidth}p{0.35\textwidth}p{0.27\textwidth}p{0.26\textwidth}@{}}\toprule
+& Assumption & Value / source & Test \\\midrule
+A1 & Rigid, planar, mutually orthogonal surfaces & $20\times40\times20$\,ft rule \cite{usar}; model 6.10$\times$12.19$\times$6.10\,m & Laser measurements incl.\ diagonals \\
+A2 & Ball: sphere, $r=2.86$\,cm, $m\approx40$\,g & Rule 2 \cite{usar} & Caliper and scale \\
+A3 & Newton restitution, constant $e=0.83$ & 68--72\,in rebound from 100\,in \cite{usar} & Drops from several heights: $e(v_n)$ \\
+A4 & Frictionless, no spin (baseline) & Eq.~(\ref{eq:reset}) & Oblique and corner shots (H5) \\
+A5 & No drag in the predictor; $C_d=0.47$ in MuJoCo & Assumed (smooth sphere) & Long flights (H4) \\
+A6 & Instantaneous impacts; 3\,ms contacts in MuJoCo & Assumed & High-frame-rate clip \\
+A7 & Rectified pinhole camera, our ZED 2i HD720: $f_x=534.27$, $(c_x,c_y)=(650.36,363.85)$\,px, baseline 119.86\,mm & Factory calibration & Hold-out reprojection (H1) \\
+A8 & Pixel noise 0.5\,px; depth noise $\sigma_Z=Z^2\sigma_d/(fB)$, $\sigma_d=0.25$\,px & Assumed & Range sweep (H3) \\
+A9 & Fixed camera, global shutter & ZED 2i is rolling-shutter \cite{zed} & Re-check landmarks per session \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Court-Grounded World Model}\label{sec:model}
+\subsection{Court frame and contact geometry}
+We fix a right-handed court frame (Fig.~\ref{fig:court}): standing at the front wall and facing the back wall, the left wall is $x=0$, $x$ grows to the right, $y$ grows toward the back wall and $z$ is up. Each surface is a plane $\vn_i^\top\vp=c_i$ with inward unit normal $\vn_i\in\{\pm\mathbf e_x,\pm\mathbf e_y,\pm\mathbf e_z\}$, and the signed distance $d_i(\vp)=\vn_i^\top\vp-c_i$ is non-negative inside. The ball touches plane $i$ when $d_i(\vp)=r$, so its center lives in the inset box $B_r=[r,W-r]\times[r,L-r]\times[r,H-r]$ and every contact is the center reaching a face of $B_r$. Because the court interior is an intersection of half-spaces, its edges and corners are concave as seen from inside, and an edge or corner contact is simply a simultaneous contact with the incident planes; no sphere-versus-edge geometry arises.
+
+\begin{figure}[!htb]\centering
+\includegraphics[width=0.40\textwidth]{figures/court3d.pdf}\hfill
+\includegraphics[width=0.56\textwidth]{figures/pipeline.pdf}
+\caption{Left: court frame, inset box $B_r$ (radius exaggerated), a back-wall camera pose and the 26 calibration landmarks (4 not visible from this pose). Right: system diagram. Green blocks are implemented and verified in simulation; dashed orange blocks are planned.}\label{fig:court}
+\end{figure}
+
+\subsection{Camera model, impacts from a single pixel, and calibration}
+We use the pinhole model in the OpenCV/ZED convention (camera $x$ right, $y$ down, $z$ forward): $u=f_xX/Z+c_x$, $v=f_yY/Z+c_y$. The pose is stored camera-to-world, $\mathbf X_w=R\,\mathbf X_c+\mathbf C$, so $\mathbf C$ is the camera center, and pixel $\tilde{\mathbf u}=(u,v,1)^\top$ defines the ray $\mathbf C+\lambda\hat{\mathbf d}$ with $\hat{\mathbf d}\propto RK^{-1}\tilde{\mathbf u}$.
+
+\paragraph{Impact without depth.} At a wall contact the ball center lies on a known plane, so one pixel fixes its 3D position:
+\begin{equation}
+\mathbf X=\mathbf C+\lambda\hat{\mathbf d},\qquad \lambda=\frac{c_i+r-\vn_i^\top\mathbf C}{\vn_i^\top\hat{\mathbf d}}.
+\label{eq:ray}
+\end{equation}
+The in-plane error is $\sigma_{\text{plane}}\approx\lambda\sigma_{px}/(f|\vn_i^\top\hat{\mathbf d}|)$, while stereo depth error grows as $\sigma_Z\approx Z^2\sigma_d/(fB)$. With $f=700$\,px, $B=0.12$\,m, $\sigma_d=0.25$\,px and $\sigma_{px}=0.5$\,px, a front-wall impact 12\,m away has $\sigma_Z=0.43$\,m but $\sigma_{\text{plane}}=8.6$\,mm. The court model therefore improves the measurement, not only the physics.
+
+\paragraph{Calibration.} From landmarks with measured court coordinates $\mathbf w_k$ and pixels $\mathbf u_k$ we estimate the pose by minimizing reprojection error, $\min_{R,\mathbf t}\sum_k\|\pi(R\mathbf w_k+\mathbf t)-\mathbf u_k\|^2$ (PnP), initialized by the direct linear transform \cite{hz} and refined by Levenberg--Marquardt \cite{marquardt} with a left perturbation $R\leftarrow\exp([\boldsymbol\delta]_\times)R$; a rotation-vector parameterization is singular near $180^\circ$, which is exactly the attitude of a back-wall camera facing the front wall. The final Jacobian gives the covariance $\hat\sigma^2(J^\top J)^{-1}$. As a comparison we fit depth-derived camera-frame points $\mathbf q_k$ in closed form (Kabsch \cite{kabsch,umeyama}): with $H=\sum_k(\mathbf q_k-\bar{\mathbf q})(\mathbf w_k-\bar{\mathbf w})^\top=U\Sigma V^\top$, the rotation is $R=V\,\mathrm{diag}(1,1,\det VU^\top)\,U^\top$ and $\mathbf t=\bar{\mathbf w}-R\bar{\mathbf q}$. Both are scored on hold-out landmarks never used in a fit. Three guards turn silent failures into errors: coplanar landmark sets are rejected; a mirrored (left-handed) labeling of the court, which fits pixels equally well with every landmark behind the camera, is caught by the cheirality test \cite{chirality}; and leave-one-out prediction errors flag a single mis-measured landmark.
+
+\section{3D Collision Dynamics}\label{sec:dyn}
+\subsection{Free flight and exact event times}
+Between contacts the ball follows $\vp(t)=\vp_0+\vv_0t+\tfrac12\vg t^2$ with $\vg=(0,0,-g)$. For a side or end face with bound $b$ on axis $a$ and approach direction $s=\pm1$, the first crossing is $t=(b-p_{0,a})/v_{0,a}$ if $s\,v_{0,a}>0$. For the floor ($z=r$) and the ceiling ($z=H-r$),
+\begin{equation}
+t_{\text{floor}}=\frac{v_z+\sqrt{v_z^2+2g(z_0-r)}}{g},\qquad
+t_{\text{ceil}}=\frac{v_z-\sqrt{v_z^2-2g(H-r-z_0)}}{g},
+\end{equation}
+the latter only for $v_z>0$ and a non-negative discriminant (the smaller root is the first crossing). The predictor computes $t_i$ for every plane the ball approaches, advances in closed form to $t^\ast=\min_i t_i$, snaps the contact coordinates to their bounds, forms the contact set $S=\{i: t_i-t^\ast\le\varepsilon\}$, applies the impact law and repeats. Each event costs $O(6)$ operations and carries no integration error, so long multi-bounce predictions do not drift.
+
+\subsection{Impact law and corner contacts}\label{sec:impact}
+At a single wall with inward normal $\vn$, a frictionless ball keeps its velocity along the wall and reverses the normal component, scaled by the restitution $e$. A corner contact touches two or three surfaces at the same instant. In a general room these contacts interact, and the outcome depends on how the simultaneous impulses are solved together \cite{stewart}. A racquetball court is simpler because its surfaces are mutually perpendicular: the impulse from one wall acts only along that wall's normal, which is exactly the velocity component the other walls do not touch. Each wall therefore reflects its own component independently, and the post-impact velocity is
+\begin{equation}
+\vv^+=\vv^--\sum_{i\in S}(1+e_i)\min\bigl(0,\vn_i^\top\vv^-\bigr)\,\vn_i ,
+\label{eq:reset}
+\end{equation}
+where the $\min$ term leaves alone any surface the ball is already moving away from. The result does not depend on the order in which the contacts are processed, so a corner is no harder than a single wall. (Formally, the matrix that couples the contact impulses is $I/m$ for orthogonal normals, so the complementarity problem splits into independent scalar problems.) This holds only without friction, as the next subsection shows.
+
+Repeated floor bounces accumulate at the Zeno time $T_\infty=t_1(1+e)/(1-e)$, so the predictor stops once the rebound speed falls below a threshold.
+
+\subsection{Beyond the baseline: friction and spin}
+Model the ball as a rigid sphere with moment of inertia $\kappa mr^2$, $\kappa\in[\tfrac25,\tfrac23]$ between a solid sphere and a thin shell. At a contact with inward normal $\vn$ the contact point sits at $-r\vn$ and moves with $\mathbf u=\vv-r\,\boldsymbol\omega\times\vn$. An impulse $\mathbf J=J_n\vn+\mathbf J_t$ changes the tangential contact velocity by $\Delta\mathbf u_t=\tfrac{1+1/\kappa}{m}\mathbf J_t$. With tangential restitution $e_t$, the sticking impulse is $\mathbf J_t^{\text{stick}}=-\tfrac{m\kappa}{1+\kappa}(1+e_t)\mathbf u_t^-$; if $\|\mathbf J_t^{\text{stick}}\|\le\mu J_n$ the contact sticks, otherwise it slips with $\mathbf J_t=-\mu J_n\mathbf u_t^-/\|\mathbf u_t^-\|$ (Garwin-type behavior \cite{garwin,cross}).
+Friction is what breaks the corner shortcut. A friction impulse at one wall acts along that wall's surface, and in a corner that direction is the normal of the neighbouring wall; it also spins the ball, which moves its contact point. Working through the rigid-body equations, the friction impulse $\mathbf J_{t,i}$ at wall $i$ changes the normal velocity at wall $j$ by
+\begin{equation}
+\vn_j^\top\Delta\mathbf u_j=\tfrac1m\,\vn_j^\top\mathbf J_{t,i},
+\label{eq:fric}
+\end{equation}
+which is zero only when the friction at $i$ has no component toward wall $j$. With friction the corner becomes a coupled nonlinear complementarity problem with at most six unknowns ($|S|\le3$), which can be solved by enumerating the $2^{|S|}$ stick/slip modes. The effect is not small: a ball with no spin that grips the wall ($e_t=0$) leaves with tangential speed $v_t/(1+\kappa)$, a 40\,\% loss for $\kappa=\tfrac23$, where the frictionless model predicts none.
+
+\subsection{Model-fidelity budget}\label{sec:drag}
+With quadratic drag $\mathbf F=-\tfrac12\rho C_dA\|\vv\|\vv$ and $k=\rho C_dA/(2m)$, a 39.7\,g ball with $r=2.86$\,cm, $\rho=1.2$\,kg/m$^3$ and an assumed $C_d=0.47$ has $k=0.0183\,\text{m}^{-1}$; drag is about 12 times the weight at 80\mps{}. Along a straight flight $v(x)=v_0e^{-kx}$ and $x(t)=\ln(1+kv_0t)/k$, so a drag-free prediction at the same elapsed time leads the true position by
+\begin{equation}
+\Delta=v_0t-\frac{\ln(1+kv_0t)}{k}\approx\tfrac12k(v_0t)^2,\qquad \Delta=1.18\,\text{m for } v_0t=L,
+\end{equation}
+to first order independent of speed, and the ball keeps only 80\,\% of its speed over one court length. Table~\ref{tab:budget} ranks the remaining effects. The closed-form predictor remains the exact baseline and verification oracle; a drag-aware version needs numerical integration with root-finding on the contact guards, verified by three limits ($C_d\to0$ recovers the closed form, gravity-free flight matches $x(t)$, energy decreases).
+
+\begin{table}[!htb]\centering\footnotesize
+\caption{Model-fidelity budget. Values marked $^\dagger$ are estimates to be measured.}\label{tab:budget}
+\begin{tabular}{@{}p{0.16\textwidth}p{0.46\textwidth}p{0.32\textwidth}@{}}\toprule
+Effect & Size & Treatment \\\midrule
+Air drag & 1.2\,m along-track per court length & Drag-aware integrator; fit $C_d$ \\
+Friction and spin & Up to 40\,\% of tangential speed at gripping impacts & Stick/slip model (Eq.~\ref{eq:fric}) \\
+Speed-dependent $e$ & Prior $e\approx0.82$--0.85 holds at a 7.1\mps{} impact only$^\dagger$ & Fit $e(v_n)$ per surface \\
+Finite contact time & $\approx v\tau$: 5\,cm per bounce for $\tau=3$\,ms at 15\mps{}$^\dagger$ & Measure $\tau$; MuJoCo (Sec.~\ref{sec:sim}) \\
+Magnus force & Scales with spin, which is unobserved$^\dagger$ & Process noise first \\
+Rolling shutter & Skews fast objects \cite{zed} & Per-row timing in sensor model \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{State Estimation Through Impacts}\label{sec:est}
+The filter state is $\vx=(\vp,\vv)\in\mathbb R^6$ in the court frame. Its process model is the event-driven predictor itself: $\vx_{k+1}=\Phi_{\Delta t}(\vx_k)$, the exact flow over one frame including any impacts, plus white acceleration noise of intensity $\sigma_a^2$ for unmodeled forces, which gives the usual blocks $Q=\sigma_a^2\left[\begin{smallmatrix}\Delta t^3/3&\Delta t^2/2\\\Delta t^2/2&\Delta t\end{smallmatrix}\right]$ per axis. The state Jacobian $F=\partial\Phi_{\Delta t}/\partial\vx$ is taken by central differences of the flow map. When the perturbed trajectories hit the same contacts, this equals the product of the smooth flow Jacobians and the saltation matrix \cite{hiskens}
+\begin{equation}
+\Xi=D_{\vx}\mathcal R+\frac{(f^+-D_{\vx}\mathcal R\,f^-)\nabla h^\top}{\nabla h^\top f^-},
+\end{equation}
+where $f^\mp$ are the vector fields before and after impact, $\mathcal R$ is the reset map (\ref{eq:reset}) and $h=\vn^\top\vp-b$ is the guard. The second term accounts for the uncertainty in the impact time, $\delta\tau=-(\delta p_a+\tau\,\delta v_a)/v_a$ for a wall along axis $a$.
+
+The measurement is the ball's pixel and center depth, $\mathbf z=(u,v,Z)$, with $h(\vx)=\bigl(\pi(R^\top(\vp-\mathbf C)),\ \mathbf e_3^\top R^\top(\vp-\mathbf C)\bigr)$ and noise $\mathrm{diag}(\sigma_{px}^2,\sigma_{px}^2,\sigma_Z(Z)^2)$, so depth is trusted less with range while pixels keep their lateral precision (Joseph-form updates). Measurements with normalized innovation squared above $\chi^2_3(0.999)=16.3$ are rejected, but never more than two in a row, which prevents the filter from locking out after one bad update. To predict the next impact, the filter state is propagated to the first contact, and its covariance is mapped through $G=\partial\vp_{\text{impact}}/\partial\vx$, again by central differences, giving $\Sigma_{\text{impact}}=GPG^\top$; an impact is covered at 95\,\% when its in-plane Mahalanobis distance is below $\chi^2_2(0.95)=5.99$.
+
+Near a corner the order of two impacts is uncertain, but the frictionless post-corner velocity is order-independent (Sec.~\ref{sec:impact}), so its distribution stays unimodal. A single-mode filter still struggles in the frames that straddle a bounce, where a few milliseconds of timing error put the estimate on the wrong side of the impact; interacting-multiple-model and particle filters \cite{blom,barshalom} are the planned comparison.
+
+\section{Layered Simulation and Verification}\label{sec:sim}
+We separate \emph{verification} (are we solving our equations correctly?) from \emph{validation} (do the equations describe the real court?) \cite{oberkampf}. Simulation can only do the first, layered by what each layer can be trusted to know: hand derivations and an independent brute-force integrator (L0--L1), an analytic sensor (L2), a rendered scene (L3) and an independent physics engine (L4). The predictor and the brute-force checker share court data but no collision logic, so their agreement is evidence rather than self-consistency. One configuration file supplies court, ball and camera values to every layer.
+
+\paragraph{L0--L2: solver and calibration.} Hand-derived cases (floor drop, front-wall shot, first ceiling crossing) agree with the predictor to $10^{-12}$ relative. The brute-force reference converges at first order (fitted slope 1.00); on a four-contact oblique shot the two differ by at most 0.23\,mm at $\Delta t=2\times10^{-5}$\,s, and over ten floor bounces the predictor matches the closed-form series to $9\times10^{-16}$\,s while the brute force at $\Delta t=10^{-4}$\,s drifts by 1.2\,ms. Deliberately broken solvers fail the tests. In 300 simulated calibrations (illustrative 1080p intrinsics, 0.5\,px noise, 22 of 26 landmarks visible, four held out), the pixel-based fit locates the camera to 0.40\,cm median against 14.2\,cm for the depth-based fit, with hold-out reprojection errors of 0.65 and 2.07\,px; the reported covariance is consistent (mean NEES $5.87\pm0.39$ against the ideal 6). Mirrored labels, coplanar sets and a single 30\,cm landmark blunder are all caught by the guards.
+
+
+\paragraph{L3: a rendered ZED 2i in Blender.} Our Blender court model is rendered by two pinhole cameras with our unit's HD720 intrinsics and 119.86\,mm baseline, high on the back wall (Fig.~\ref{fig:views}a). Blender's and our landmark projections agree to $3\times10^{-4}$\,px and rendered depth matches exact ray-to-court depth to under 1\,$\mu$m. Calibrating from the rendered image locates the camera to 1.1\,cm with pixels and 6.6\,cm with depth. On six rendered shots at 18--29\mps{} with motion blur, the ball is found in 161 of 173 frames with about 0.5\,px error and its 3D center within 0.6--0.9\,cm given exact depth. Predicting the first impact from 8, 12 and 16 observed frames under ZED-style depth noise, the EKF is off by 8.5, 5.3 and 2.5\,cm (median over shots and 50 noise draws), against 11.4, 7.0 and 4.4\,cm for a batch ballistic fit to depth-based 3D points (Fig.~\ref{fig:results}). Its 95\,\% ellipses cover the true impact almost always, so the uncertainty is conservative rather than calibrated.
+
+\begin{figure}[!htb]\centering
+\includegraphics[width=0.84\textwidth]{figures/sim_views.png}
+\caption{(a) Our court model seen by the simulated ZED 2i (left camera). Magenta crosses are calibration landmarks. (b) MuJoCo rally at the moment the racquet meets the ball. (c) Racquet model: strung oval head ($28\times23$\,cm), frame and handle, 56\,cm overall.}\label{fig:views}
+\end{figure}
+
+\begin{figure}[!htb]\centering
+\includegraphics[width=0.84\textwidth]{figures/sim_results_v2.png}
+\caption{Rendered-data results (simulation only). (a) ZED view with the court model projected on top (yellow) and detected ball tracks. (b) Ball 3D center error versus range with exact depth. (c) First-impact position error versus frames observed: batch fit (solid) and EKF (dashed).}\label{fig:results}
+\end{figure}
+
+\paragraph{L4: independent physics in MuJoCo.} MuJoCo \cite{mujoco} models contact as a soft spring--damper rather than an instantaneous law, which makes it an independent check. We set its mass-normalized stiffness and damping from the target restitution $e$ and contact time $\tau$: $k=(\pi/\tau)^2$, $\zeta=-\ln e/\sqrt{\pi^2+\ln^2e}$, $b=2\zeta\sqrt k$. A 100\,in drop then rebounds with $e=0.831$. With drag off, the first wall contacts of three test shots agree with our predictor within 0.34\,ms and 0.12\,cm; later contacts drift by up to 7\,cm because the ball spends about 3\,ms in contact, a lag of roughly $v\tau$ per bounce that the instantaneous model ignores (Table~\ref{tab:budget}).
+
+\paragraph{Closing the loop with a racquet.} An opponent shot is simulated in MuJoCo with drag, observed by the simulated ZED, estimated by the EKF and handed to an interception planner. The planner picks the first predicted point where the returning ball enters a hitting zone, chooses an outgoing velocity $\vv_{\text{out}}=\mathbf d/t+\tfrac12gt\,\mathbf e_z$ that reaches a front-wall target at distance $\mathbf d$ in time $t=\|\mathbf d\|/s$; and solves the moving-plane impact law $(\vv_{\text{out}}-u\vn)^\top\vn=-e_r(\vv_{\text{in}}-u\vn)^\top\vn$ for the face normal $\vn=(\vv_{\text{out}}-\vv_{\text{in}})/\|\vv_{\text{out}}-\vv_{\text{in}}\|$ and the normal racquet speed $u=(\vv_{\text{out}}^\top\vn+e_r\vv_{\text{in}}^\top\vn)/(1+e_r)$. The racquet follows a cubic Hermite path that must respect speed and acceleration limits; infeasible plans are not executed. In Table~\ref{tab:loop}, the planner with the true ball state almost never misses at moderate speeds, so perception is the bottleneck; unmodeled drag still pulls returns 8--12\,cm off target; and at realistic shot speeds raising the racquet's speed limit from 12 to 20\mps{} lifts the hit rate from 73 to 85\,\%. With 40 shots per row, differences below about 15 points are not significant.
+
+\begin{table}[!htb]\centering\small
+\caption{Closed loop in MuJoCo (simulation only, drag on, 40 shots per row). ``True state'': the planner gets the exact ball state; ``EKF'': simulated ZED with assumed noise.}\label{tab:loop}
+\begin{tabular}{@{}lllcccc@{}}\toprule
+Shots & Tracking & Racquet limits & Hit & Legal return & Contact error & Target error \\\midrule
+15--25\mps & True state & 12\mps, 80\,m/s$^2$ & 100\,\% & 98\,\% & 0.1\,cm & 7.6\,cm \\
+15--25\mps & EKF & 12\mps, 80\,m/s$^2$ & 95\,\% & 63\,\% & 10.4\,cm & 38\,cm \\
+18--40\mps & True state & 12\mps, 80\,m/s$^2$ & 75\,\% & 70\,\% & 0.5\,cm & 12\,cm \\
+18--40\mps & EKF & 12\mps, 80\,m/s$^2$ & 73\,\% & 48\,\% & 12.7\,cm & 36\,cm \\
+18--40\mps & EKF & 20\mps, 200\,m/s$^2$ & 85\,\% & 60\,\% & 7.2\,cm & 44\,cm \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations}\label{sec:limits}
+Every number above comes from simulation, and four assumptions bias it in a known direction. (i) The predictor and filter ignore drag and friction, the two largest effects in Table~\ref{tab:budget}. (ii) Restitution is constant, while a hollow rubber ball loses more energy in harder impacts, so 0.83 overstates rebounds at 30--40\mps. MuJoCo's linear contact shares this flaw, so it cannot reveal it. (iii) The racquet is kinematic, with infinite effective mass. With a real effective mass $M$, the ball's apparent restitution off a stationary racquet is $e_A=(e-m/M)/(1+m/M)$, about 0.54 for $e=0.85$ and $m/M=0.2$, against the 0.83 our planner assumes, so simulated returns are too easy; nor is the racquet's pose constrained by an arm. (iv) The camera is an ideal global-shutter pinhole with assumed noise.
+
+\section{Next Steps: Toward a Robot That Plays}
+\paragraph{Real-court validation.} One court visit will collect laser measurements of the court, 26 landmarks (four held out), a range sweep for depth noise, drops from several heights for $e(v_n)$, a high-frame-rate clip for contact time, and wall and corner shots with a chalk-dusted ball whose marks give independent impact ground truth. These test six pre-registered hypotheses on calibration accuracy (H1), pixels versus depth (H2), the depth-noise law (H3), drag (H4), friction at corners (H5) and calibrated impact uncertainty (H6), on test sessions held out before any fitting.
+
+\paragraph{Physics and estimation.} In order: drag-aware integration (Sec.~\ref{sec:drag}); speed-dependent restitution and the stick/slip corner model (Eq.~\ref{eq:fric}), checked against MuJoCo with friction; IMM or particle filters around bounces; and a racquet with real mass and string-bed compliance.
+
+\paragraph{From a racquet to a robot.} Table~\ref{tab:loop} suggests a racquet head speed near 20\mps. The next platform is an arm on a fast mobile base, which also gives the racquet a realistic grip; a full simulated game adds a rules engine and a varied opponent. Reinforcement learning then sits on top of the world model, which supplies the predicted contact point, time and uncertainty, while a learned policy (eventually a humanoid controller built with tools such as LocoMuJoCo \cite{locomujoco}) learns footwork and swing under randomized, measured physics.
+
+\section{Conclusion}
+We replaced a tracker that follows the ball with a world model that predicts it, each part checked against something independent of it. The remaining gap to a real court is itemized, sized and paired with the measurement that will close it.
+
+\begin{thebibliography}{99}\small
+\bibitem{singh} P.~R. Singh, Gottumukkala, Maida, Barhorst, and Gopu. Physics-guided fusion for robust 3D tracking of fast moving racquetball. Manuscript under review.
+\bibitem{bytetrack} Y.~Zhang et al. ByteTrack: Multi-object tracking by associating every detection box. ECCV, 2022.
+\bibitem{rozumnyi} D.~Rozumnyi, J.~Kotera, F.~\v{S}roubek, L.~Novotn\'y, and J.~Matas. The world of fast moving objects. CVPR, 2017.
+\bibitem{tracknet} Y.-C. Huang et al. TrackNet: A deep learning network for tracking high-speed and tiny objects in sports applications. AVSS, 2019.
+\bibitem{ha} D.~Ha and J.~Schmidhuber. World models. arXiv:1803.10122, 2018.
+\bibitem{dreamer} D.~Hafner, J.~Pasukonis, J.~Ba, and T.~Lillicrap. Mastering diverse domains through world models. arXiv:2301.04104, 2023.
+\bibitem{mulling} K.~M\"ulling, J.~Kober, O.~Kroemer, and J.~Peters. Learning to select and generalize striking movements in robot table tennis. \emph{Int.\ J.\ Robotics Research}, 32(3):263--279, 2013.
+\bibitem{dambrosio} D.~B. D'Ambrosio et al. Achieving human level competitive robot table tennis. arXiv:2408.03906, 2024.
+\bibitem{stronge} W.~J. Stronge. \emph{Impact Mechanics}. Cambridge University Press, 2000.
+\bibitem{stewart} D.~E. Stewart. Rigid-body dynamics with friction and impact. \emph{SIAM Review}, 42(1):3--39, 2000.
+\bibitem{garwin} R.~L. Garwin. Kinematics of an ultraelastic rough ball. \emph{Am.\ J.\ Phys.}, 37(1):88--92, 1969.
+\bibitem{cross} R.~Cross. The bounce of a ball. \emph{Am.\ J.\ Phys.}, 67(3):222--227, 1999.
+\bibitem{hiskens} I.~A. Hiskens and M.~A. Pai. Trajectory sensitivity analysis of hybrid systems. \emph{IEEE Trans.\ Circuits Syst.\ I}, 47(2):204--220, 2000.
+\bibitem{blom} H.~A.~P. Blom and Y.~Bar-Shalom. The interacting multiple model algorithm for systems with Markovian switching coefficients. \emph{IEEE Trans.\ Automatic Control}, 33(8):780--783, 1988.
+\bibitem{barshalom} Y.~Bar-Shalom, X.~R. Li, and T.~Kirubarajan. \emph{Estimation with Applications to Tracking and Navigation}. Wiley, 2001.
+\bibitem{hz} R.~Hartley and A.~Zisserman. \emph{Multiple View Geometry in Computer Vision}, 2nd ed. Cambridge University Press, 2004.
+\bibitem{kabsch} W.~Kabsch. A solution for the best rotation to relate two sets of vectors. \emph{Acta Cryst.\ A}, 32(5):922--923, 1976.
+\bibitem{umeyama} S.~Umeyama. Least-squares estimation of transformation parameters between two point patterns. \emph{IEEE TPAMI}, 13(4):376--380, 1991.
+\bibitem{marquardt} D.~W. Marquardt. An algorithm for least-squares estimation of nonlinear parameters. \emph{J.\ SIAM}, 11(2):431--441, 1963.
+\bibitem{chirality} R.~I. Hartley. Chirality. \emph{Int.\ J.\ Computer Vision}, 26(1):41--61, 1998.
+\bibitem{mujoco} E.~Todorov, T.~Erez, and Y.~Tassa. MuJoCo: A physics engine for model-based control. IROS, 2012.
+\bibitem{oberkampf} W.~L. Oberkampf and C.~J. Roy. \emph{Verification and Validation in Scientific Computing}. Cambridge University Press, 2010.
+\bibitem{usar} USA Racquetball. Official Rules of Racquetball, Rule 2: Courts and Equipment. \url{usaracquetball.com/play/rules/2-courts-and-equipment}.
+\bibitem{zed} Stereolabs. ZED 2i product specifications. \url{https://www.stereolabs.com/products/zed-2i}.
+\bibitem{locomujoco} F.~Al-Hafez, G.~Zhao, J.~Peters, and D.~Tateo. LocoMuJoCo: A comprehensive imitation learning benchmark for locomotion. arXiv:2311.02496, 2023.
+\end{thebibliography}
+\end{document}
